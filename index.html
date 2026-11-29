@@ -743,7 +743,6 @@ const { error } = await sb.from('readings').insert({
   household_id: it.householdId, period: it.period, curr_reading: it.reading,
   reset_type: it.resetType, photo_path, taken_at: it.takenAt,
   ai_value: it.aiValue ?? null, ai_confidence: it.aiConfidence ?? null,
-  edited_by_hand: it.aiValue == null ? true : it.aiValue !== it.reading,
 });
 
         if (error) {
