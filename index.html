@@ -153,8 +153,7 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
       <label>เลขที่อ่านได้บนมิเตอร์</label>
       <input type="text" id="reading" inputmode="numeric" pattern="[0-9]*" class="numIn" autocomplete="off">
       <div id="aiHint" style="font-size:14px;margin-top:6px;line-height:1.4"></div>
-      <label>สถานะมิเตอร์</label>
-      <select id="resetType">
+<select id="resetType" class="hidden"><option value="">ปกติ</option></select>      <select id="resetType">
         <option value="">ปกติ</option>
         <option value="rollover">มิเตอร์วนรอบ (เกินเลขสูงสุดแล้วกลับไปเริ่ม 0)</option>
         <option value="new_meter">เปลี่ยนมิเตอร์ใหม่ (เริ่มนับจาก 0)</option>
@@ -176,6 +175,9 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
       </div>
       <div id="cType" class="mut"></div>
       <div id="cWarn" class="warn hidden"></div>
+      <label id="cConfirmBox" class="hidden" style="display:block;margin-top:8px">
+  <input type="checkbox" id="cConfirmChk"> ตรวจดูมิเตอร์แล้ว เลขถูกต้อง (มิเตอร์ไม่ได้ถูกเปลี่ยนใหม่)
+</label>
       <img id="cPhoto" class="preview hidden" alt="">
     </div>
     <button class="btn ok huge" id="btnSave">✓ ถูกต้อง บันทึก</button>
@@ -662,32 +664,46 @@ document.getElementById('photoLabel').addEventListener('click', async e => {
   const ok = await openCamera();
   if (!ok) document.getElementById('photo').click();
 });
-$('#btnNext').addEventListener('click', () => {
-  const h = S.cur, m = S.map[h.id] || {};
-  const raw = $('#reading').value.trim(), type = $('#resetType').value;
-  const digits = h.meter_digits || 4, prev = Number(m.prev ?? 0);
-  const err = t => { $('#readErr').textContent = t; };
+document.getElementById('btnNext').addEventListener('click', function () {
+  var h = S.cur, m = S.map[h.id] || {};
+  var raw = document.getElementById('reading').value.trim();
+  var digits = h.meter_digits || 4, prev = Number(m.prev ?? 0);
+  var err = function (t) { document.getElementById('readErr').textContent = t; };
+  err('');
   if (CONFIG.REQUIRE_PHOTO && !S.photo) return err('กรุณาถ่ายรูปมิเตอร์ก่อน');
-  if (!/^\d+$/.test(raw)) return err('กรุณากรอกเฉพาะตัวเลข');
-  const curr = parseInt(raw, 10);
-  if (curr >= 10 ** digits) return err(`เลขเกิน ${digits} หลัก`);
-  if (!type && curr < prev) return err(`เลขใหม่ (${curr}) น้อยกว่าครั้งก่อน (${prev}) ถ้ามิเตอร์วนรอบหรือเปลี่ยนมิเตอร์ใหม่ ให้เลือก "สถานะมิเตอร์" ให้ถูกต้อง`);
-  const units = calcUnits(prev, curr, type, digits);
-  S.pending = { curr, type, units };
+  if (!raw || /\D/.test(raw)) return err('กรุณากรอกเฉพาะตัวเลข');
+  var curr = parseInt(raw, 10);
+  var max = Math.pow(10, digits);
+  if (curr >= max) return err('เลขเกิน ' + digits + ' หลัก');
 
-  $('#cName').textContent = `${h.owner_name} · บ้าน ${h.house_no || '-'}`;
-  $('#cBig').textContent = fmt(curr, digits);
-  $('#cPrev').textContent = fmt(prev, digits);
-  $('#cUnits').textContent = units;
-  $('#cType').textContent = 'สถานะมิเตอร์: ' + TYPE_TXT[type];
-  const w = [];
-  if (units > warnLimit()) w.push(`⚠ ใช้น้ำ ${units} หน่วย สูงผิดปกติ กรุณาตรวจเลขอีกครั้ง`);
+  // ระบบตัดสินเอง: เลขลดลง = มิเตอร์วนรอบ
+  var roll = curr < prev;
+  var units = roll ? (max - prev + curr) : (curr - prev);
+  var unusual = units > 500;
+  S.pending = { curr: curr, type: roll ? 'rollover' : '', units: units, unusual: unusual };
+
+  document.getElementById('cName').textContent = h.owner_name + ' · บ้าน ' + (h.house_no || '-');
+  document.getElementById('cBig').textContent = fmt(curr, digits);
+  document.getElementById('cPrev').textContent = fmt(prev, digits);
+  document.getElementById('cUnits').textContent = units;
+  document.getElementById('cType').textContent = 'สถานะมิเตอร์: ' + (roll ? 'มิเตอร์วนรอบ (ระบบคำนวณให้)' : 'ปกติ');
+
+  var w = [];
+  if (roll) w.push('มิเตอร์วนรอบ: เลขลดลงจาก ' + prev + ' เป็น ' + curr + ' ระบบคิดเป็น ' + units + ' หน่วย');
+  if (unusual) w.push('⚠ ' + units + ' หน่วย ผิดปกติมาก กรุณาดูมิเตอร์อีกครั้ง ถ้ามิเตอร์ถูกเปลี่ยนใหม่ อย่าบันทึก ให้แจ้งแอดมิน');
+  else if (units > warnLimit()) w.push('⚠ ใช้น้ำ ' + units + ' หน่วย สูงผิดปกติ กรุณาตรวจเลขอีกครั้ง');
   if (units === 0) w.push('⚠ ใช้น้ำ 0 หน่วย (บ้านว่างหรือไม่มีคนอยู่?)');
-  if (type === 'rollover' && curr >= prev) w.push('⚠ เลือก "วนรอบ" แต่เลขใหม่ไม่ได้น้อยกว่าเลขเดิม ตรวจสอบอีกครั้ง');
-  $('#cWarn').innerHTML = w.map(esc).join('<br>');
-  $('#cWarn').classList.toggle('hidden', !w.length);
-  $('#cPhoto').classList.toggle('hidden', !S.photoUrl);
-  if (S.photoUrl) $('#cPhoto').src = S.photoUrl;
+  var cw = document.getElementById('cWarn');
+  cw.innerHTML = w.map(esc).join('<br>');
+  cw.classList.toggle('hidden', !w.length);
+
+  var chk = document.getElementById('cConfirmChk');
+  chk.checked = false;
+  document.getElementById('cConfirmBox').classList.toggle('hidden', !unusual);
+
+  var cp = document.getElementById('cPhoto');
+  cp.classList.toggle('hidden', !S.photoUrl);
+  if (S.photoUrl) cp.src = S.photoUrl;
   show('scrConfirm');
 });
 
@@ -697,9 +713,15 @@ $('#btnSave').addEventListener('click', async () => {
   try {
     const h = S.cur, p = S.pending;
     const ai = (S.ai && S.ai.house === h.id) ? S.ai : null;
+    if (p.unusual && !document.getElementById('cConfirmChk').checked) {
+  toast('เลขผิดปกติ กรุณาดูมิเตอร์อีกครั้ง แล้วติ๊ก "ตรวจดูมิเตอร์แล้ว" ก่อนบันทึก');
+  return;
+}
+
     await DB.put({
       id: crypto.randomUUID(), householdId: h.id, period: period(),
       reading: p.curr, resetType: p.type || null,
+        confirmedUnusual: !!p.unusual,
       photo: S.photo ? await S.photo.arrayBuffer() : null,
       takenAt: new Date().toISOString(),
       aiValue: ai ? ai.value : null, aiConfidence: ai ? ai.conf : null,
@@ -727,10 +749,12 @@ async function syncNow(manual) {
   const { data } = await sb.auth.getSession();
   if (!data.session) { if (manual) toast('กรุณาเข้าสู่ระบบก่อน'); return; }
   S.syncing = true; updateNet();
-  let ok = 0, fail = 0, dup = 0;
+  let ok = 0, fail = 0, dup = 0, held = 0;
+
   try {
     for (const it of await DB.all()) {
             if (it.dup) { dup++; continue; }   // รายการที่ซ้ำแล้ว ไม่ต้องส่งซ้ำทุกรอบ
+                  if (it.needConfirm) { held++; continue; }   // รอผู้จดกดยืนยัน
       try {
         let photo_path = null;
         if (it.photo) {
@@ -739,13 +763,22 @@ async function syncNow(manual) {
             .upload(photo_path, new Blob([it.photo], { type: 'image/jpeg' }), { contentType: 'image/jpeg' });
           if (error && !(/exist|duplicate/i.test(error.message) || String(error.statusCode) === '409')) throw error;
         }
-const { error } = await sb.from('readings').insert({
-  household_id: it.householdId, period: it.period, curr_reading: it.reading,
-  reset_type: it.resetType, photo_path, taken_at: it.takenAt,
-  ai_value: it.aiValue ?? null, ai_confidence: it.aiConfidence ?? null,
-});
+        const { error } = await sb.from('readings').insert({
+          household_id: it.householdId, period: it.period, curr_reading: it.reading,
+          reset_type: it.resetType === 'new_meter' ? 'new_meter' : null,
+          confirmed_unusual: !!it.confirmedUnusual,
+          photo_path, taken_at: it.takenAt,
+          ai_value: it.aiValue ?? null, ai_confidence: it.aiConfidence ?? null,
+        });
 
         if (error) {
+          if (error.code === 'WTU01') {            // เลขผิดปกติ รอผู้จดยืนยัน
+            it.needConfirm = true; it.error = error.message;
+            await DB.put(it); held++; continue;
+          }
+          if (error.code === 'WTU02' || error.code === 'P0001') {   // ข้อผิดพลาดรายบ้าน ส่งบ้านอื่นต่อ
+            it.error = error.message; await DB.put(it); fail++; continue;
+          }
           if (error.code !== '23505') throw error;
           // งวดนี้มีเลขในระบบแล้ว ให้ดูว่าตรงกับที่จดไหม
           const { data: ex } = await sb.from('readings').select('curr_reading')
@@ -771,6 +804,8 @@ const { error } = await sb.from('readings').insert({
   if (ok) toast(`✓ ส่งขึ้นระบบสำเร็จ ${ok} รายการ`);
   if (fail) toast(`⚠ ส่งไม่สำเร็จ ${fail} รายการ ดูรายละเอียดที่ "รอส่ง"`, 4000);
    if (dup) toast(`⚠ มี ${dup} รายการที่งวดนี้จดไปแล้ว ดูที่ "รอส่ง"`, 5000);
+     if (held) toast('⚠ มี ' + held + ' รายการเลขผิดปกติ รอยืนยันที่ "รอส่ง"', 5000);
+
 }
 
 // ---------- หน้ารอส่ง ----------
@@ -797,6 +832,15 @@ function renderQueue() {
       ${it.error ? `<div class="err small">ส่งไม่สำเร็จ: ${esc(it.error)}</div>` : ''}
       </div><button class="del" data-del="${esc(it.id)}">ลบ</button></div>`;
   }).join('');
+    S.queue.forEach(function (it) {
+    if (!it.needConfirm) return;
+    var del = document.querySelector('#qList [data-del="' + it.id + '"]');
+    if (!del) return;
+    var b = document.createElement('button');
+    b.className = 'del'; b.dataset.ok = it.id; b.textContent = 'ยืนยันเลขนี้';
+    b.style.background = '#16a34a'; b.style.color = '#fff'; b.style.marginRight = '6px';
+    del.parentNode.insertBefore(b, del);
+  });
 }
 
 // ---------- ปุ่มและเหตุการณ์ต่าง ๆ ----------
@@ -810,6 +854,15 @@ $('#qList').addEventListener('click', async e => {
   const d = e.target.closest('[data-del]'); if (!d) return;
   if (!confirm('ลบรายการนี้? ข้อมูลที่ยังไม่ได้ส่งจะหายไปถาวร')) return;
   await DB.del(d.dataset.del); await refreshQueue(); renderList();
+});
+document.getElementById('qList').addEventListener('click', async function (e) {
+  var b = e.target.closest('[data-ok]'); if (!b) return;
+  var it = (await DB.all()).find(function (x) { return x.id === b.dataset.ok; });
+  if (!it) return;
+  if (!confirm((it.error || '') + '\n\nตรวจดูมิเตอร์แล้วและเลขถูกต้องจริง กด "ตกลง" เพื่อส่งอีกครั้ง\nถ้ามิเตอร์ถูกเปลี่ยนใหม่ ให้กด "ยกเลิก" แล้วแจ้งแอดมิน')) return;
+  it.confirmedUnusual = true; it.needConfirm = false; it.error = null;
+  await DB.put(it); await refreshQueue(); renderList();
+  syncNow(true);
 });
 document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));

@@ -273,7 +273,7 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
       <h3 class="text-lg font-bold">แก้ไขเลขมิเตอร์</h3>
       <input type="hidden" id="rId">
       <p id="rInfo" class="text-sm text-gray-600"></p>
-      <label class="block text-sm">เลขที่อ่านได้ครั้งนี้<input id="rValue" type="number" step="0.01" class="inp mt-1"></label>
+      <label class="block text-sm">เลขที่อ่านได้ครั้งนี้<input id="rValue" type="number" step="1" min="0" class="inp mt-1"></label>
       <div class="flex justify-end gap-2 pt-3 border-t">
         <button onclick="closeModal('readModal')" class="btn bg-gray-200">ยกเลิก</button>
         <button onclick="saveReading()" class="btn bg-blue-600 text-white">บันทึก</button>
@@ -484,7 +484,8 @@ function computeMonth(month) {
           flag = units >= 0 ? 'เลือกวนรอบ แต่เลขไม่ได้ลดลง' : 'วนรอบ แต่ไม่ได้ตั้งจำนวนหลักมิเตอร์';
         }
       }
-
+      if (cur.units != null) units = Number(cur.units);   // ใช้ค่าที่ฐานข้อมูลคำนวณ
+      if (cur.confirmed_unusual) flag = (flag ? flag + ' · ' : '') + 'ผู้จดยืนยันเลขผิดปกติ';
       if (units < 0) flag = 'เลขน้อยกว่าครั้งก่อน';
       else if (units > warn) flag = (flag ? flag + ' · ' : '') + 'ใช้น้ำสูงผิดปกติ';
     }
@@ -662,10 +663,22 @@ function openReading(id) {
 }
 
 async function saveReading() {
-  const v = $('rValue').value;
+  var v = document.getElementById('rValue').value;
   if (v === '') return toast('กรุณากรอกเลขมิเตอร์', false);
-  const { data, error } = await sb.from('readings').update({ [S.rc.value]: Number(v) }).eq('id', $('rId').value).select();
-  if (error || !data.length) return toast('แก้ไขไม่สำเร็จ' + (error ? ': ' + error.message : ''), false);
+  var n = Number(v);
+  if (!Number.isInteger(n) || n < 0) return toast('เลขมิเตอร์ต้องเป็นจำนวนเต็ม', false);
+  var id = document.getElementById('rId').value;
+  var upd = function (confirmed) {
+    var row = {}; row[S.rc.value] = n; row.confirmed_unusual = confirmed;
+    return sb.from('readings').update(row).eq('id', id).select();
+  };
+  var res = await upd(false);
+  if (res.error && res.error.code === 'WTU01') {
+    if (!confirm(res.error.message + '\n\nตรวจสอบแล้วว่าเลขถูกต้อง กด "ตกลง" เพื่อบันทึก')) return;
+    res = await upd(true);
+  }
+  if (res.error || !res.data || !res.data.length)
+    return toast('แก้ไขไม่สำเร็จ' + (res.error ? ': ' + res.error.message : ''), false);
   closeModal('readModal');
   toast('แก้ไขเลขมิเตอร์แล้ว');
   reloadAll();
