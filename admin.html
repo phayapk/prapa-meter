@@ -324,6 +324,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const num = v => (v === null || v === undefined || v === '') ? null : Number(v);
 const fmt = (n, d = 0) => (n === null || n === undefined || isNaN(n)) ? '-' :
   Number(n).toLocaleString('th-TH', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const mfmt = n => (n === null || n === undefined || n === '' || isNaN(n)) ? '-' : String(Math.trunc(Number(n)));
 const ym = v => v ? String(v).slice(0, 7) : '';
 const rPer = r => ym(S.rc.period ? r[S.rc.period] : r[S.rc.at]);
 const rVal = r => num(r[S.rc.value]);
@@ -531,7 +532,7 @@ function renderDash() {
   $('anomalyList').innerHTML = anomalies.map(r => `
     <div class="py-1.5 flex justify-between items-center gap-2">
       <span>${houseNoHtml(r.h)} · ${esc(r.h.owner_name)}<br>
-        <span class="text-xs text-red-600">${r.flag}: ${fmt(r.prev)} → ${fmt(rVal(r.cur))} (${fmt(r.units)} หน่วย)</span></span>
+        <span class="text-xs text-red-600">${r.flag}: ${mfmt(r.prev)} → ${mfmt(rVal(r.cur))} (${fmt(r.units)} หน่วย)</span></span>
       <button onclick="openReading('${r.cur.id}')" class="text-blue-600 text-xs hover:underline">ตรวจ/แก้</button>
     </div>`).join('') || '<p class="text-gray-400 py-2">ไม่มีรายการผิดปกติ</p>';
 }
@@ -554,8 +555,8 @@ function renderHouses() {
       <td>${houseNoHtml(h)}</td>
       <td class="font-medium">${esc(h.owner_name)}</td>
       ${mc ? `<td>${esc(h[mc] ?? '-')}</td>` : ''}
-      <td>${fmt(num(h.initial_reading))}</td>
-      <td>${l ? `${fmt(rVal(l))} <span class="text-xs text-gray-400">(${rPer(l)})</span>` : '-'}</td>
+      <td>${mfmt(h.initial_reading)}</td>
+      <td>${l ? `${mfmt(rVal(l))} <span class="text-xs text-gray-400">(${rPer(l)})</span>` : '-'}</td>
       <td><button onclick="toggleHouse('${h.id}')" class="px-2 py-1 text-xs rounded-full ${on ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">${on ? 'ใช้งาน' : 'ระงับ'}</button></td>
       <td style="text-align:center"><button onclick="openHouse('${h.id}')" class="text-blue-600 hover:underline">แก้ไข</button></td>
     </tr>`;
@@ -581,8 +582,8 @@ function renderReadings() {
     return `<tr class="${bad ? 'bg-red-50' : 'hover:bg-gray-50'}">
       <td>${houseNoHtml(r.h)}</td>
       <td class="font-medium">${esc(r.h.owner_name)}</td>
-      <td>${fmt(r.prev)}</td>
-      <td>${fmt(rVal(r.cur))}</td>
+      <td>${mfmt(r.prev)}</td>
+      <td>${mfmt(rVal(r.cur))}</td>
       <td class="font-bold text-blue-600">${fmt(r.units)}${r.flag ? `<div class="text-xs ${bad ? 'text-red-600' : 'text-gray-500'} font-normal">⚠️ ${r.flag}</div>` : ''}</td>
       <td class="font-bold text-green-700">${r.amount == null ? '-' : fmt(r.amount, 2)}</td>
       <td class="text-xs">${esc(byText(S.rc.by ? r.cur[S.rc.by] : null))}</td>
