@@ -153,11 +153,7 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
       <label>เลขที่อ่านได้บนมิเตอร์</label>
       <input type="text" id="reading" inputmode="numeric" pattern="[0-9]*" class="numIn" autocomplete="off">
       <div id="aiHint" style="font-size:14px;margin-top:6px;line-height:1.4"></div>
-<select id="resetType" class="hidden"><option value="">ปกติ</option></select>      <select id="resetType">
-        <option value="">ปกติ</option>
-        <option value="rollover">มิเตอร์วนรอบ (เกินเลขสูงสุดแล้วกลับไปเริ่ม 0)</option>
-        <option value="new_meter">เปลี่ยนมิเตอร์ใหม่ (เริ่มนับจาก 0)</option>
-      </select>
+<select id="resetType" class="hidden"><option value="">ปกติ</option></select>
       <p id="readErr" class="err"></p>
       <button class="btn" id="btnNext">ถัดไป: ตรวจสอบตัวเลข →</button>
     </div>
