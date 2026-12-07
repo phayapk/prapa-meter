@@ -185,7 +185,8 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
       <details id="mcAdmin" class="card" style="margin:12px 0;padding:12px">
   <summary style="cursor:pointer;font-weight:600">🔄 การเปลี่ยนมิเตอร์ (กดเพื่อดู)</summary>
   <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">
-    <input id="mcaHouse" class="inp" placeholder="รหัสบ้าน (id)" style="width:130px" inputmode="numeric">
+<input id="mcaHouse" class="inp" placeholder="พิมพ์ชื่อหรือรหัสบ้าน" style="width:260px" list="mcaHouses">
+<datalist id="mcaHouses"></datalist>
     <input id="mcaDate" type="date" class="inp" style="width:auto">
     <input id="mcaOld" class="inp" placeholder="เลขสุดท้ายมิเตอร์เก่า" style="width:170px" inputmode="numeric">
     <input id="mcaNew" class="inp" placeholder="เลขเริ่มมิเตอร์ใหม่" style="width:160px" inputmode="numeric">
@@ -297,6 +298,19 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
       <div class="flex justify-end gap-2 pt-3 border-t">
         <button onclick="closeModal('readModal')" class="btn bg-gray-200">ยกเลิก</button>
         <button onclick="saveReading()" class="btn bg-blue-600 text-white">บันทึก</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="mcaModal" class="hidden">
+  <div class="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl w-full max-w-sm p-6 space-y-3">
+      <h3 class="text-lg font-bold">ตรวจสอบก่อนบันทึกเปลี่ยนมิเตอร์</h3>
+      <table class="w-full text-sm" id="mcaRev"></table>
+      <p id="mcaWarn" class="text-sm" style="color:#b45309"></p>
+      <div class="flex justify-end gap-2 pt-3 border-t">
+        <button type="button" onclick="closeModal('mcaModal')" class="btn bg-gray-200">← แก้ไข</button>
+        <button type="button" id="mcaOk" class="btn bg-blue-600 text-white">✓ ยืนยันบันทึก</button>
       </div>
     </div>
   </div>
@@ -973,13 +987,62 @@ init();
     toast('ลบแล้ว'); loadMC(); if (window.reloadAll) reloadAll();
   });
 
+  var mcaPend = null;
+
+  el('mcAdmin').addEventListener('toggle', function () {
+    var dl = el('mcaHouses');
+    if (!el('mcAdmin').open || dl.options.length || typeof S === 'undefined' || !S.houses) return;
+    dl.innerHTML = S.houses.map(function (h) {
+      return '<option value="' + e(h.id + ' · ' + h.owner_name + (h.meter_no ? ' · ' + h.meter_no : '')) + '">';
+    }).join('');
+  });
+
   el('mcaAdd').addEventListener('click', async function () {
-    var hid = el('mcaHouse').value.trim(), d = el('mcaDate').value;
+    var hid = parseInt(el('mcaHouse').value, 10), d = el('mcaDate').value;
     var o = el('mcaOld').value.trim(), n = el('mcaNew').value.trim();
-    if (!hid || !d || !o || !n || /\D/.test(hid + o + n)) return toast('กรอกให้ครบ เป็นตัวเลข', false);
-    if (!confirm('บันทึกเปลี่ยนมิเตอร์ บ้าน ' + hid + ' วันที่ ' + thDate(d) + '\nเก่าหยุดที่ ' + o + ' · ใหม่เริ่มที่ ' + n)) return;
-    var res = await sb.from('meter_changes').insert({ household_id: Number(hid), changed_on: d, old_final: Number(o), new_start: Number(n) }).select();
+    if (!hid || !d || !o || !n || /\D/.test(o + n)) return toast('กรอกให้ครบ: บ้าน วันที่ และเลขมิเตอร์ (ตัวเลข)', false);
+    var h = (typeof S !== 'undefined' && S.houses ? S.houses : []).find(function (x) { return Number(x.id) === hid; });
+    if (!h) return toast('ไม่พบบ้านรหัส ' + hid, false);
+    var oN = Number(o), nN = Number(n), max = Math.pow(10, h.meter_digits || 4);
+
+    var last = await sb.from('readings').select('curr_reading,period')
+      .eq('household_id', hid).lt('taken_at', new Date(d + 'T00:00:00+07:00').toISOString())
+      .order('period', { ascending: false }).limit(1);
+    if (last.error) return toast('โหลดเลขจดครั้งก่อนไม่สำเร็จ: ' + last.error.message, false);
+    var prev = last.data && last.data.length ? Number(last.data[0].curr_reading) : Number(h.initial_reading || 0);
+    var uOld = oN - prev;
+
+    var tr = function (k, v, big) {
+      return '<tr><td class="py-1" style="opacity:.75">' + k + '</td><td class="py-1" style="text-align:right' +
+        (big ? ';font-size:20px;font-weight:700' : ';font-weight:600') + '">' + v + '</td></tr>';
+    };
+    el('mcaRev').innerHTML =
+        tr('บ้าน', hid + ' · ' + e(h.owner_name))
+      + (h.meter_no ? tr('หมายเลขมิเตอร์เดิม', e(h.meter_no)) : '')
+      + tr('วันที่เปลี่ยน', thDate(d))
+      + tr('เลขจดครั้งก่อน', prev)
+      + tr('เลขสุดท้ายมิเตอร์เก่า', oN, true)
+      + tr('มิเตอร์เก่าใช้ไป (รวมในบิลถัดไป)', uOld + ' หน่วย')
+      + tr('เลขเริ่มต้นมิเตอร์ใหม่', nN, true);
+
+    var w = [], block = false;
+    if (oN >= max || nN >= max) { w.push('❌ เลขเกิน ' + (h.meter_digits || 4) + ' หลัก'); block = true; }
+    if (uOld < 0) { w.push('❌ เลขสุดท้ายมิเตอร์เก่าน้อยกว่าเลขจดครั้งก่อน บันทึกไม่ได้'); block = true; }
+    if (uOld > 500) w.push('⚠ มิเตอร์เก่าใช้ไป ' + uOld + ' หน่วย สูงผิดปกติ');
+    el('mcaWarn').innerHTML = w.map(e).join('<br>');
+    el('mcaOk').disabled = block;
+    el('mcaOk').style.opacity = block ? '.4' : '1';
+
+    mcaPend = block ? null : { household_id: hid, changed_on: d, old_final: oN, new_start: nN };
+    el('mcaModal').classList.remove('hidden');
+  });
+
+  el('mcaOk').addEventListener('click', async function () {
+    if (!mcaPend) return;
+    var p = mcaPend; mcaPend = null;
+    var res = await sb.from('meter_changes').insert(p).select();
     if (res.error) return toast('บันทึกไม่สำเร็จ: ' + res.error.message, false);
+    closeModal('mcaModal');
     toast('บันทึกแล้ว');
     el('mcaHouse').value = ''; el('mcaOld').value = ''; el('mcaNew').value = '';
     loadMC(); if (window.reloadAll) reloadAll();

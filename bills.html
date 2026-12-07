@@ -166,14 +166,21 @@ $('#mRcpt').onclick = () => setMode('rcpt');
 
 function showSig() { $('#sigPrev').src = SIG || ''; $('#sigPrev').style.display = SIG ? 'inline' : 'none'; }
 function showBQ() { $('#bqInfo').textContent = BQ ? '✅ มี QR แล้ว: ' + (qrName(BQ) || 'ไม่ระบุชื่อ') : 'ยังไม่มี QR'; }
-
+window.MCMAP = {};
+async function loadMcFor(list) {
+  var ids = (list || []).map(function (b) { return b.readings && b.readings.meter_change_id; })
+                        .filter(function (x) { return x; });
+  if (!ids.length) return;
+  var res = await sb.from('meter_changes').select('id,changed_on,old_final,new_start').in('id', ids);
+  (res.data || []).forEach(function (m) { MCMAP[m.id] = m; });
+}
 async function loadBills() {
   const ym = pickerValue($('#mSel'), $('#ySel'));
   const [y, m] = ym.split('-').map(Number);
   const start = ym + '-01';
   const end = m === 12 ? (y + 1) + '-01-01' : y + '-' + String(m + 1).padStart(2, '0') + '-01';
   let q = sb.from('bills')
-    .select('id,bill_no,period,units,price_per_unit,service_fee,amount,status,verify_code,households(owner_name,meter_no),readings(prev_reading,curr_reading),payments(paid_at,method,received_name,receipt_no,voided_at)')
+    .select('id,bill_no,period,units,price_per_unit,service_fee,amount,status,verify_code,households(owner_name,meter_no),readings(prev_reading,curr_reading,reset_type,meter_change_id),payments(paid_at,method,received_name,receipt_no,voided_at)')
     .gte('period', start).lt('period', end).order('bill_no');
   if (MODE === 'bill' && $('#onlyUnpaid').checked) q = q.eq('status', 'unpaid');
   if (MODE === 'rcpt') {
@@ -182,6 +189,7 @@ async function loadBills() {
   }
   const { data, error } = await q;
   if (error) return toast('โหลดข้อมูลไม่สำเร็จ: ' + error.message, false);
+    await loadMcFor(data);
   BILLS = data || []; render();
 }
 
@@ -206,11 +214,25 @@ function who(b, no) {
     <div class="who"><b>${esc(h.owner_name || '-')}</b><br>หมายเลขมิเตอร์ ${esc(h.meter_no || '-')}</div>`;
 }
 const row = (label, val, unit, cls = '') => `<tr class="${cls}"><td>${label}</td><td class="n">${val}</td><td class="u">${unit}</td></tr>`;
-const rowsFull = b => {
-  const r = b.readings || {};
-  return row('เลขที่อ่านได้ครั้งก่อน', r.prev_reading ?? '-', 'ลบ.ม.')
-    + row('เลขที่อ่านได้ครั้งนี้', r.curr_reading ?? '-', 'ลบ.ม.')
-    + row('ปริมาณน้ำที่ใช้', b.units, 'หน่วย')
+const rowsFull = function (b) {
+  var r = b.readings || {};
+  var mc = r.meter_change_id ? (window.MCMAP || {})[r.meter_change_id] : null;
+  var top;
+  if (mc) {
+    var p = String(mc.changed_on).split('-');
+    var dTxt = Number(p[2]) + '/' + Number(p[1]) + '/' + (Number(p[0]) + 543);
+    var uOld = mc.old_final - r.prev_reading, uNew = r.curr_reading - mc.new_start;
+    top = row('เลขครั้งก่อน (มิเตอร์เก่า)', r.prev_reading, 'ลบ.ม.')
+        + row('เลขสุดท้ายมิเตอร์เก่า (เปลี่ยน ' + dTxt + ')', mc.old_final, 'ลบ.ม.')
+        + row('เลขเริ่มต้นมิเตอร์ใหม่', mc.new_start, 'ลบ.ม.')
+        + row('เลขที่อ่านได้ครั้งนี้ (มิเตอร์ใหม่)', r.curr_reading, 'ลบ.ม.')
+        + row('ปริมาณน้ำที่ใช้ (เก่า ' + uOld + ' + ใหม่ ' + uNew + ')', b.units, 'หน่วย');
+  } else {
+    top = row('เลขที่อ่านได้ครั้งก่อน', r.prev_reading ?? '-', 'ลบ.ม.')
+        + row('เลขที่อ่านได้ครั้งนี้', r.curr_reading ?? '-', 'ลบ.ม.')
+        + row('ปริมาณน้ำที่ใช้', b.units, 'หน่วย');
+  }
+  return top
     + row('อัตราค่าน้ำ', money(b.price_per_unit), 'บาท/หน่วย')
     + row('ค่าน้ำ', money(b.units * b.price_per_unit), 'บาท')
     + row('ค่าบริการ', money(b.service_fee), 'บาท')

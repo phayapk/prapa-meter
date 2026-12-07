@@ -150,12 +150,23 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
     <div id="mcBanner" class="card hidden" style="border:2px solid #f59e0b"></div>
 <details id="mcBox" class="card">
   <summary style="cursor:pointer;font-weight:600">🔄 บันทึกเปลี่ยนมิเตอร์</summary>
-  <label>วันที่เปลี่ยน</label><input type="date" id="mcDate">
-  <label>เลขสุดท้ายของมิเตอร์เก่า</label><input id="mcOld" inputmode="numeric">
-  <label>เลขเริ่มต้นของมิเตอร์ใหม่</label><input id="mcNew" inputmode="numeric">
-  <label>หมายเหตุ (ถ้ามี)</label><input id="mcNote">
-  <p id="mcErr" class="small" style="color:#dc2626"></p>
-  <button type="button" class="btn" id="mcSave">บันทึกการเปลี่ยนมิเตอร์</button>
+  <div id="mcForm">
+    <label>วันที่เปลี่ยน</label><input type="date" id="mcDate">
+    <label>เลขสุดท้ายของมิเตอร์เก่า</label><input id="mcOld" inputmode="numeric">
+    <label>เลขเริ่มต้นของมิเตอร์ใหม่</label><input id="mcNew" inputmode="numeric">
+    <label>หมายเหตุ (ถ้ามี)</label><input id="mcNote">
+    <p id="mcErr" class="small" style="color:#dc2626"></p>
+    <button type="button" class="btn" id="mcSave">ถัดไป: ตรวจสอบข้อมูล →</button>
+  </div>
+  <div id="mcReview" class="hidden">
+    <h3 style="margin:8px 0">ตรวจสอบก่อนบันทึก</h3>
+    <table id="mcRevTable" style="width:100%;font-size:16px"></table>
+    <div id="mcRevWarn" class="small" style="color:#b45309;margin-top:6px"></div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button type="button" class="btn ghost" id="mcBack" style="flex:1">← แก้ไข</button>
+      <button type="button" class="btn" id="mcOk" style="flex:2">✓ ยืนยันบันทึก</button>
+    </div>
+  </div>
 </details>
     <div class="card">
       <div id="rName" class="hname"></div>
@@ -1042,6 +1053,7 @@ $('#btnPw').addEventListener('click', async () => {
     if (!h || !box) return;
     el('mcErr').textContent = ''; el('mcOld').value = ''; el('mcNew').value = ''; el('mcNote').value = '';
     el('mcDate').value = todayTH(); el('mcDate').max = todayTH(); el('mcBox').open = false;
+        mcShowForm();
     function draw() {
       var mc = pendingMC(h.id);
       if (!mc) { box.classList.add('hidden'); box.innerHTML = ''; return; }
@@ -1065,9 +1077,16 @@ $('#btnPw').addEventListener('click', async () => {
     showMcBanner();
   });
 
+  var mcPend = null;
+  window.mcShowForm = function () {
+    el('mcForm').classList.remove('hidden');
+    el('mcReview').classList.add('hidden');
+  };
+
   el('mcSave').addEventListener('click', function () {
     var h = S.cur; if (!h) return;
     var err = function (t) { el('mcErr').textContent = t; };
+    err('');
     var d = el('mcDate').value, o = el('mcOld').value.trim(), n = el('mcNew').value.trim();
     var max = Math.pow(10, h.meter_digits || 4);
     var prev = Number((S.map[h.id] || {}).prev ?? 0);
@@ -1078,12 +1097,40 @@ $('#btnPw').addEventListener('click', async () => {
     if (oN >= max || nN >= max) return err('เลขเกิน ' + (h.meter_digits || 4) + ' หลัก');
     if (oN < prev) return err('เลขสุดท้ายมิเตอร์เก่า (' + oN + ') น้อยกว่าเลขจดครั้งก่อน (' + prev + ')');
     if (pendingMC(h.id)) return err('บ้านนี้มีการเปลี่ยนมิเตอร์ที่ยังไม่ได้คิดค่าน้ำอยู่แล้ว ถ้าข้อมูลผิดให้แจ้งแอดมิน');
-    if (!confirm('ยืนยันบันทึกเปลี่ยนมิเตอร์\n' + h.owner_name + '\nวันที่ ' + thDate(d) +
-                 '\nมิเตอร์เก่าหยุดที่ ' + oN + '\nมิเตอร์ใหม่เริ่มที่ ' + nN)) return;
-    var q = getQ();
-    q.push({ lid: crypto.randomUUID(), household_id: h.id, label: h.owner_name,
-             changed_on: d, old_final: oN, new_start: nN, note: el('mcNote').value.trim() });
-    setQ(q);
+
+    var uOld = oN - prev;
+    mcPend = { lid: crypto.randomUUID(), household_id: h.id, label: h.owner_name,
+               changed_on: d, old_final: oN, new_start: nN, note: el('mcNote').value.trim() };
+
+    var tr = function (k, v, big) {
+      return '<tr><td style="padding:5px 0;opacity:.75">' + k + '</td><td style="text-align:right;padding:5px 0' +
+        (big ? ';font-size:24px;font-weight:700' : ';font-weight:600') + '">' + v + '</td></tr>';
+    };
+    el('mcRevTable').innerHTML =
+        tr('บ้าน', esc(h.owner_name) + ' · ' + esc(h.house_no || '-'))
+      + (h.meter_no ? tr('หมายเลขมิเตอร์เดิม', esc(h.meter_no)) : '')
+      + tr('วันที่เปลี่ยน', thDate(d))
+      + tr('เลขจดครั้งก่อน', pad(prev, h))
+      + tr('เลขสุดท้ายมิเตอร์เก่า', pad(oN, h), true)
+      + tr('มิเตอร์เก่าใช้ไป (รวมในบิลถัดไป)', uOld + ' หน่วย')
+      + tr('เลขเริ่มต้นมิเตอร์ใหม่', pad(nN, h), true)
+      + (mcPend.note ? tr('หมายเหตุ', esc(mcPend.note)) : '');
+
+    var w = [];
+    if (uOld > 500) w.push('⚠ มิเตอร์เก่าใช้ไป ' + uOld + ' หน่วย สูงผิดปกติ กรุณาตรวจเลขสุดท้ายอีกครั้ง');
+    if ((Date.parse(todayTH()) - Date.parse(d)) / 86400000 > 45) w.push('⚠ วันที่เปลี่ยนนานกว่า 45 วัน กรุณาตรวจวันที่');
+    if (!navigator.onLine) w.push('ตอนนี้ไม่มีเน็ต ระบบจะเก็บไว้ในเครื่อง แล้วส่งให้เมื่อมีเน็ต');
+    el('mcRevWarn').innerHTML = w.map(esc).join('<br>');
+
+    el('mcForm').classList.add('hidden');
+    el('mcReview').classList.remove('hidden');
+  });
+
+  el('mcBack').addEventListener('click', function () { mcShowForm(); });
+
+  el('mcOk').addEventListener('click', function () {
+    if (!mcPend) return;
+    var q = getQ(); q.push(mcPend); setQ(q); mcPend = null;
     toast('บันทึกการเปลี่ยนมิเตอร์แล้ว');
     showMcBanner();
     syncMeterChanges();
