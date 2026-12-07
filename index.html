@@ -147,6 +147,16 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
   <!-- ===== หน้าถ่ายรูป + กรอกเลข ===== -->
   <section id="scrRead" class="screen hidden">
     <div class="subnav"><button class="btn ghost" data-go="scrList">← รายชื่อบ้าน</button></div>
+    <div id="mcBanner" class="card hidden" style="border:2px solid #f59e0b"></div>
+<details id="mcBox" class="card">
+  <summary style="cursor:pointer;font-weight:600">🔄 บันทึกเปลี่ยนมิเตอร์</summary>
+  <label>วันที่เปลี่ยน</label><input type="date" id="mcDate">
+  <label>เลขสุดท้ายของมิเตอร์เก่า</label><input id="mcOld" inputmode="numeric">
+  <label>เลขเริ่มต้นของมิเตอร์ใหม่</label><input id="mcNew" inputmode="numeric">
+  <label>หมายเหตุ (ถ้ามี)</label><input id="mcNote">
+  <p id="mcErr" class="small" style="color:#dc2626"></p>
+  <button type="button" class="btn" id="mcSave">บันทึกการเปลี่ยนมิเตอร์</button>
+</details>
     <div class="card">
       <div id="rName" class="hname"></div>
       <div id="rInfo" class="mut"></div>
@@ -678,29 +688,38 @@ document.getElementById('btnNext').addEventListener('click', function () {
   var max = Math.pow(10, digits);
   if (curr >= max) return err('เลขเกิน ' + digits + ' หลัก');
 
-  // ระบบตัดสินเอง: เลขลดลง = มิเตอร์วนรอบ
-  var roll = curr < prev;
-  var units = roll ? (max - prev + curr) : (curr - prev);
+  var mc = window.pendingMC ? pendingMC(h.id) : null;
+  var roll = false, units, type = '', typeText = 'ปกติ';
+  if (mc) {
+    if (curr < mc.new_start) return err('เลขมิเตอร์ใหม่ (' + curr + ') น้อยกว่าเลขเริ่มต้นของมิเตอร์ใหม่ (' + mc.new_start + ') กรุณาดูมิเตอร์อีกครั้ง');
+    var uOld = mc.old_final - prev, uNew = curr - mc.new_start;
+    units = uOld + uNew; type = 'new_meter';
+    typeText = 'เปลี่ยนมิเตอร์ใหม่: มิเตอร์เก่า ' + uOld + ' + มิเตอร์ใหม่ ' + uNew + ' หน่วย';
+  } else {
+    roll = curr < prev;
+    units = roll ? (max - prev + curr) : (curr - prev);
+    type = roll ? 'rollover' : '';
+    if (roll) typeText = 'มิเตอร์วนรอบ (ระบบคำนวณให้)';
+  }
   var unusual = units > 500;
-  S.pending = { curr: curr, type: roll ? 'rollover' : '', units: units, unusual: unusual };
+  S.pending = { curr: curr, type: type, units: units, unusual: unusual };
 
   document.getElementById('cName').textContent = h.owner_name + ' · บ้าน ' + (h.house_no || '-');
   document.getElementById('cBig').textContent = fmt(curr, digits);
-  document.getElementById('cPrev').textContent = fmt(prev, digits);
+  document.getElementById('cPrev').textContent = mc ? fmt(mc.new_start, digits) + ' (เลขเริ่มมิเตอร์ใหม่)' : fmt(prev, digits);
   document.getElementById('cUnits').textContent = units;
-  document.getElementById('cType').textContent = 'สถานะมิเตอร์: ' + (roll ? 'มิเตอร์วนรอบ (ระบบคำนวณให้)' : 'ปกติ');
+  document.getElementById('cType').textContent = 'สถานะมิเตอร์: ' + typeText;
 
   var w = [];
   if (roll) w.push('มิเตอร์วนรอบ: เลขลดลงจาก ' + prev + ' เป็น ' + curr + ' ระบบคิดเป็น ' + units + ' หน่วย');
-  if (unusual) w.push('⚠ ' + units + ' หน่วย ผิดปกติมาก กรุณาดูมิเตอร์อีกครั้ง ถ้ามิเตอร์ถูกเปลี่ยนใหม่ อย่าบันทึก ให้แจ้งแอดมิน');
+  if (unusual) w.push('⚠ ' + units + ' หน่วย ผิดปกติมาก กรุณาดูมิเตอร์อีกครั้ง ถ้ามิเตอร์ถูกเปลี่ยนใหม่ ให้บันทึกเปลี่ยนมิเตอร์ก่อน');
   else if (units > warnLimit()) w.push('⚠ ใช้น้ำ ' + units + ' หน่วย สูงผิดปกติ กรุณาตรวจเลขอีกครั้ง');
   if (units === 0) w.push('⚠ ใช้น้ำ 0 หน่วย (บ้านว่างหรือไม่มีคนอยู่?)');
   var cw = document.getElementById('cWarn');
   cw.innerHTML = w.map(esc).join('<br>');
   cw.classList.toggle('hidden', !w.length);
 
-  var chk = document.getElementById('cConfirmChk');
-  chk.checked = false;
+  document.getElementById('cConfirmChk').checked = false;
   document.getElementById('cConfirmBox').classList.toggle('hidden', !unusual);
 
   var cp = document.getElementById('cPhoto');
@@ -751,6 +770,7 @@ async function syncNow(manual) {
   const { data } = await sb.auth.getSession();
   if (!data.session) { if (manual) toast('กรุณาเข้าสู่ระบบก่อน'); return; }
   S.syncing = true; updateNet();
+      if (window.syncMeterChanges) await syncMeterChanges();
   let ok = 0, fail = 0, dup = 0, held = 0;
 
   try {
@@ -962,6 +982,117 @@ $('#btnPw').addEventListener('click', async () => {
   mSel.addEventListener('change', toInput);
   ySel.addEventListener('change', toInput);
   fromInput();
+})();
+</script>
+<script>
+(function () {
+  var LQ = 'prapa_mc_queue', LC = 'prapa_mc_cache', lastLoad = 0;
+  function getQ() { try { return JSON.parse(localStorage.getItem(LQ) || '[]'); } catch (e) { return []; } }
+  function setQ(q) { localStorage.setItem(LQ, JSON.stringify(q)); }
+  function getC() { try { return JSON.parse(localStorage.getItem(LC) || '[]'); } catch (e) { return []; } }
+  function todayTH() { return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); }
+  function thDate(d) { var p = String(d).split('-'); return Number(p[2]) + '/' + Number(p[1]) + '/' + (Number(p[0]) + 543); }
+  function pad(n, h) { return String(n).padStart((h && h.meter_digits) || 4, '0'); }
+  function el(id) { return document.getElementById(id); }
+
+  // โหลดการเปลี่ยนมิเตอร์ที่ยังไม่ได้ใช้คิดค่าน้ำ (เก็บไว้ใช้ตอนออฟไลน์)
+  window.loadMeterChanges = async function (force) {
+    if (!force && Date.now() - lastLoad < 60000) return;
+    try {
+      var a = await sb.from('meter_changes').select('id,household_id,changed_on,old_final,new_start').order('changed_on');
+      if (a.error) throw a.error;
+      var b = await sb.from('readings').select('meter_change_id').not('meter_change_id', 'is', null);
+      if (b.error) throw b.error;
+      var used = {};
+      (b.data || []).forEach(function (r) { used[r.meter_change_id] = 1; });
+      localStorage.setItem(LC, JSON.stringify((a.data || []).filter(function (m) { return !used[m.id]; })));
+      lastLoad = Date.now();
+    } catch (e) { /* ออฟไลน์: ใช้ข้อมูลที่เก็บไว้ */ }
+  };
+
+  window.pendingMC = function (hid) {
+    var list = getC().concat(getQ()).filter(function (m) { return String(m.household_id) === String(hid); });
+    return list.length ? list[list.length - 1] : null;
+  };
+
+  // ส่งการเปลี่ยนมิเตอร์ที่ค้างในเครื่อง
+  window.syncMeterChanges = async function () {
+    var q = getQ(); if (!q.length) return;
+    var keep = [], sent = 0;
+    for (var i = 0; i < q.length; i++) {
+      var m = q[i];
+      try {
+        var r = await sb.from('meter_changes').insert({
+          household_id: m.household_id, changed_on: m.changed_on,
+          old_final: m.old_final, new_start: m.new_start, note: m.note || null });
+        if (!r.error || r.error.code === '23505') { sent++; continue; }
+        if (['P0001', '23514', '23503', '42501'].indexOf(r.error.code) >= 0) m.error = r.error.message;
+        keep.push(m);
+      } catch (e) { keep.push(m); }
+    }
+    var ids = q.map(function (m) { return m.lid; });
+    setQ(keep.concat(getQ().filter(function (m) { return ids.indexOf(m.lid) < 0; })));
+    if (sent) { await loadMeterChanges(true); toast('ส่งข้อมูลเปลี่ยนมิเตอร์แล้ว ' + sent + ' รายการ'); }
+    keep.forEach(function (m) { if (m.error) toast('⚠ เปลี่ยนมิเตอร์ ' + m.label + ': ' + m.error, 6000); });
+  };
+
+  // ป้ายแจ้งเมื่อเปิดหน้าบ้าน
+  window.showMcBanner = async function () {
+    var h = S.cur, box = el('mcBanner');
+    if (!h || !box) return;
+    el('mcErr').textContent = ''; el('mcOld').value = ''; el('mcNew').value = ''; el('mcNote').value = '';
+    el('mcDate').value = todayTH(); el('mcDate').max = todayTH(); el('mcBox').open = false;
+    function draw() {
+      var mc = pendingMC(h.id);
+      if (!mc) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      var html = '🔄 <b>เปลี่ยนมิเตอร์ใหม่เมื่อ ' + thDate(mc.changed_on) + '</b><br>' +
+        'มิเตอร์เก่าหยุดที่ ' + pad(mc.old_final, h) + ' · มิเตอร์ใหม่เริ่มที่ ' + pad(mc.new_start, h) + '<br>' +
+        'ให้กรอกเลขจาก<b>มิเตอร์ใหม่</b> ระบบจะคิดหน่วยรวมให้เอง';
+      if (mc.lid) html += '<br><span class="small">ยังไม่ได้ส่งขึ้นระบบ</span>' +
+        (mc.error ? '<br><span style="color:#dc2626">' + esc(mc.error) + '</span>' : '') +
+        ' <button type="button" class="btn ghost" data-mcdel="' + mc.lid + '">ลบรายการนี้</button>';
+      box.innerHTML = html; box.classList.remove('hidden');
+    }
+    draw();
+    await loadMeterChanges();
+    if (S.cur === h) draw();
+  };
+
+  el('mcBanner').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-mcdel]'); if (!b) return;
+    if (!confirm('ลบการเปลี่ยนมิเตอร์ที่ยังไม่ได้ส่งรายการนี้?')) return;
+    setQ(getQ().filter(function (m) { return m.lid !== b.dataset.mcdel; }));
+    showMcBanner();
+  });
+
+  el('mcSave').addEventListener('click', function () {
+    var h = S.cur; if (!h) return;
+    var err = function (t) { el('mcErr').textContent = t; };
+    var d = el('mcDate').value, o = el('mcOld').value.trim(), n = el('mcNew').value.trim();
+    var max = Math.pow(10, h.meter_digits || 4);
+    var prev = Number((S.map[h.id] || {}).prev ?? 0);
+    if (!d) return err('กรุณาเลือกวันที่เปลี่ยน');
+    if (d > todayTH()) return err('วันที่เป็นวันในอนาคตไม่ได้');
+    if (!o || !n || /\D/.test(o) || /\D/.test(n)) return err('กรอกเลขมิเตอร์เป็นตัวเลขเท่านั้น');
+    var oN = parseInt(o, 10), nN = parseInt(n, 10);
+    if (oN >= max || nN >= max) return err('เลขเกิน ' + (h.meter_digits || 4) + ' หลัก');
+    if (oN < prev) return err('เลขสุดท้ายมิเตอร์เก่า (' + oN + ') น้อยกว่าเลขจดครั้งก่อน (' + prev + ')');
+    if (pendingMC(h.id)) return err('บ้านนี้มีการเปลี่ยนมิเตอร์ที่ยังไม่ได้คิดค่าน้ำอยู่แล้ว ถ้าข้อมูลผิดให้แจ้งแอดมิน');
+    if (!confirm('ยืนยันบันทึกเปลี่ยนมิเตอร์\n' + h.owner_name + '\nวันที่ ' + thDate(d) +
+                 '\nมิเตอร์เก่าหยุดที่ ' + oN + '\nมิเตอร์ใหม่เริ่มที่ ' + nN)) return;
+    var q = getQ();
+    q.push({ lid: crypto.randomUUID(), household_id: h.id, label: h.owner_name,
+             changed_on: d, old_final: oN, new_start: nN, note: el('mcNote').value.trim() });
+    setQ(q);
+    toast('บันทึกการเปลี่ยนมิเตอร์แล้ว');
+    showMcBanner();
+    syncMeterChanges();
+  });
+
+  // เปิดหน้าบ้านเมื่อไร (ชื่อบ้านเปลี่ยน) ให้อัปเดตป้าย
+  var rn = el('rName');
+  if (rn) new MutationObserver(function () { showMcBanner(); })
+    .observe(rn, { childList: true, characterData: true, subtree: true });
 })();
 </script>
 </body>

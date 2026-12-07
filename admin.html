@@ -182,6 +182,20 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
         <button onclick="window.print()" class="btn bg-gray-200 hover:bg-gray-300">🖨️ พิมพ์</button>
       </div>
       <div id="readSummary" class="text-sm text-gray-600"></div>
+      <details id="mcAdmin" class="card" style="margin:12px 0;padding:12px">
+  <summary style="cursor:pointer;font-weight:600">🔄 การเปลี่ยนมิเตอร์ (กดเพื่อดู)</summary>
+  <div style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0">
+    <input id="mcaHouse" class="inp" placeholder="รหัสบ้าน (id)" style="width:130px" inputmode="numeric">
+    <input id="mcaDate" type="date" class="inp" style="width:auto">
+    <input id="mcaOld" class="inp" placeholder="เลขสุดท้ายมิเตอร์เก่า" style="width:170px" inputmode="numeric">
+    <input id="mcaNew" class="inp" placeholder="เลขเริ่มมิเตอร์ใหม่" style="width:160px" inputmode="numeric">
+    <button type="button" id="mcaAdd" style="padding:6px 14px;border-radius:8px;background:#4d7c0f;color:#fff">+ บันทึก</button>
+  </div>
+  <div style="overflow-x:auto"><table style="width:100%">
+    <thead><tr><th>รหัสบ้าน</th><th>ชื่อ</th><th>วันที่เปลี่ยน</th><th>เลขสุดท้ายเก่า</th><th>เลขเริ่มใหม่</th><th>ใช้กับงวด</th><th>หน่วย</th><th></th></tr></thead>
+    <tbody id="mcRows"></tbody>
+  </table></div>
+</details>
       <div class="card-t">
         <table>
           <thead><tr>
@@ -918,6 +932,58 @@ init();
   mSel.addEventListener('change', toInput);
   ySel.addEventListener('change', toInput);
   fromInput();
+})();
+</script>
+<script>
+(function () {
+  var TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  function el(id) { return document.getElementById(id); }
+  function e(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function thDate(d) { var p = String(d).split('-'); return Number(p[2]) + ' ' + TH[Number(p[1]) - 1] + ' ' + (Number(p[0]) + 543); }
+  function thPeriod(d) { var p = String(d).split('-'); return TH[Number(p[1]) - 1] + ' ' + (Number(p[0]) + 543); }
+
+  async function loadMC() {
+    var rows = el('mcRows');
+    var a = await sb.from('meter_changes').select('*').order('changed_on', { ascending: false });
+    if (a.error) { rows.innerHTML = '<tr><td colspan="8">โหลดไม่สำเร็จ: ' + e(a.error.message) + '</td></tr>'; return; }
+    var list = a.data || [];
+    if (!list.length) { rows.innerHTML = '<tr><td colspan="8" style="text-align:center">ยังไม่มีรายการ</td></tr>'; return; }
+    var hids = list.map(function (m) { return m.household_id; });
+    var h = await sb.from('households').select('id,owner_name').in('id', hids);
+    var r = await sb.from('readings').select('meter_change_id,period,units').in('meter_change_id', list.map(function (m) { return m.id; }));
+    var names = {}, used = {};
+    (h.data || []).forEach(function (x) { names[x.id] = x.owner_name; });
+    (r.data || []).forEach(function (x) { used[x.meter_change_id] = x; });
+    rows.innerHTML = list.map(function (m) {
+      var u = used[m.id];
+      return '<tr><td>' + m.household_id + '</td><td>' + e(names[m.household_id]) + '</td><td>' + thDate(m.changed_on) +
+        '</td><td>' + m.old_final + '</td><td>' + m.new_start + '</td><td>' +
+        (u ? thPeriod(u.period) : '<span style="color:#d97706">รอจดรอบถัดไป</span>') + '</td><td>' + (u ? u.units : '-') +
+        '</td><td><button type="button" data-mcadel="' + m.id + '" style="color:#dc2626">ลบ</button></td></tr>';
+    }).join('');
+  }
+
+  el('mcAdmin').addEventListener('toggle', function () { if (el('mcAdmin').open) loadMC(); });
+
+  el('mcRows').addEventListener('click', async function (ev) {
+    var b = ev.target.closest('[data-mcadel]'); if (!b) return;
+    if (!confirm('ลบการเปลี่ยนมิเตอร์รายการนี้?\nถ้าถูกใช้คิดค่าน้ำแล้ว ระบบจะคำนวณบิลงวดนั้นใหม่ (ทำได้เฉพาะบิลที่ยังไม่ชำระ)')) return;
+    var res = await sb.from('meter_changes').delete().eq('id', b.dataset.mcadel).select();
+    if (res.error || !res.data || !res.data.length) return toast('ลบไม่สำเร็จ' + (res.error ? ': ' + res.error.message : ''), false);
+    toast('ลบแล้ว'); loadMC(); if (window.reloadAll) reloadAll();
+  });
+
+  el('mcaAdd').addEventListener('click', async function () {
+    var hid = el('mcaHouse').value.trim(), d = el('mcaDate').value;
+    var o = el('mcaOld').value.trim(), n = el('mcaNew').value.trim();
+    if (!hid || !d || !o || !n || /\D/.test(hid + o + n)) return toast('กรอกให้ครบ เป็นตัวเลข', false);
+    if (!confirm('บันทึกเปลี่ยนมิเตอร์ บ้าน ' + hid + ' วันที่ ' + thDate(d) + '\nเก่าหยุดที่ ' + o + ' · ใหม่เริ่มที่ ' + n)) return;
+    var res = await sb.from('meter_changes').insert({ household_id: Number(hid), changed_on: d, old_final: Number(o), new_start: Number(n) }).select();
+    if (res.error) return toast('บันทึกไม่สำเร็จ: ' + res.error.message, false);
+    toast('บันทึกแล้ว');
+    el('mcaHouse').value = ''; el('mcaOld').value = ''; el('mcaNew').value = '';
+    loadMC(); if (window.reloadAll) reloadAll();
+  });
 })();
 </script>
 </body>
