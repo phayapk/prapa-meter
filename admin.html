@@ -39,6 +39,10 @@ nav.border-b{background:var(--g-card)!important;border-color:var(--g-line)!impor
 th{background:var(--g-th)!important;color:var(--g-mut)!important}
 td{border-top-color:var(--g-line)!important}
 tbody tr:hover td{background:var(--g-soft)}
+[data-theme=dark] .hover\:bg-gray-50:hover,
+[data-theme=dark] .hover\:bg-gray-100:hover,
+[data-theme=dark] .hover\:bg-gray-300:hover,
+[data-theme=dark] tbody tr:hover td{background:var(--g-soft)!important;color:var(--g-ink)}
 td:last-child{white-space:nowrap}
 
 .btn{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:42px;min-width:100px;padding:0 16px!important;border-radius:10px!important;font-weight:700;font-size:15px!important;border:1.5px solid transparent;white-space:nowrap;cursor:pointer;transition:filter .15s}
@@ -123,7 +127,9 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
     </nav>
     <div id="monthBar" class="flex flex-wrap items-center gap-2 no-print">
       <label class="text-sm text-gray-600">งวดเดือน</label>
-      <input type="month" id="month" class="inp" style="width:auto">
+      <input type="hidden" id="month">
+<select id="monthM" class="inp" style="width:auto"></select>
+<select id="monthY" class="inp" style="width:auto"></select>
       <button onclick="reloadAll()" class="btn bg-gray-200 hover:bg-gray-300">↻ โหลดใหม่</button>
       <span id="loadMsg" class="text-sm text-gray-500"></span>
     </div>
@@ -574,7 +580,7 @@ function renderReadings() {
   const list = readingRowsFiltered();
   const units = list.reduce((s, r) => s + (r.units > 0 ? r.units : 0), 0);
   const money = list.reduce((s, r) => s + (r.amount || 0), 0);
-  $('readSummary').innerHTML = `งวด <b>${$('month').value}</b> · จดแล้ว <b>${fmt(list.length)}</b> หลัง · ใช้รวม <b>${fmt(units)}</b> หน่วย · ค่าน้ำรวม <b class="text-green-700">${fmt(money, 2)}</b> บาท`;
+  document.getElementById('readSummary').innerHTML = 'งวด <b>' + thMonthLabel(document.getElementById('month').value) + '</b> · จดแล้ว <b>' + fmt(list.length) + '</b> หลัง · ใช้รวม <b>' + fmt(units) + '</b> หน่วย · ค่าน้ำรวม <b class="text-green-700">' + fmt(money, 2) + '</b> บาท';
 
   $('readBody').innerHTML = list.map(r => {
     const bad = r.flag && r.flag !== 'มิเตอร์วนรอบ';
@@ -871,6 +877,48 @@ $('readSearch').addEventListener('input', renderReadings);
 const d = new Date();
 $('month').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 init();
+</script>
+<script>
+(function () {
+  var TH = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน',
+            'กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+  window.thMonthLabel = function (v) {
+    v = String(v || '');
+    if (v.length < 7) return v;
+    var y = parseInt(v.slice(0, 4), 10), m = parseInt(v.slice(5, 7), 10);
+    return TH[m - 1] + ' ' + (y + 543);
+  };
+  var inp = document.getElementById('month');
+  var mSel = document.getElementById('monthM');
+  var ySel = document.getElementById('monthY');
+  if (!inp || !mSel || !ySel) return;
+
+  TH.forEach(function (n, i) { mSel.add(new Option(n, String(i + 1).padStart(2, '0'))); });
+  var yNow = new Date().getFullYear();
+  for (var y = yNow + 1; y >= 2026; y--) ySel.add(new Option('พ.ศ. ' + (y + 543), String(y)));
+
+  var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  function fromInput() {
+    var v = desc.get.call(inp) || '';
+    if (v.length < 7) return;
+    var yy = v.slice(0, 4);
+    if (!Array.prototype.some.call(ySel.options, function (o) { return o.value === yy; }))
+      ySel.add(new Option('พ.ศ. ' + (Number(yy) + 543), yy));
+    ySel.value = yy; mSel.value = v.slice(5, 7);
+  }
+  Object.defineProperty(inp, 'value', {
+    configurable: true,
+    get: function () { return desc.get.call(inp); },
+    set: function (v) { desc.set.call(inp, v); fromInput(); }
+  });
+  function toInput() {
+    desc.set.call(inp, ySel.value + '-' + mSel.value);
+    inp.dispatchEvent(new Event('change'));
+  }
+  mSel.addEventListener('change', toInput);
+  ySel.addEventListener('change', toInput);
+  fromInput();
+})();
 </script>
 </body>
 </html>

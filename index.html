@@ -123,7 +123,13 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
   <section id="scrList" class="screen hidden">
     <div class="card">
       <div class="row">
-        <div style="flex:1"><label>งวดเดือน</label><input type="month" id="month"></div>
+        <div style="flex:1"><label>งวดเดือน</label>
+  <input type="hidden" id="month">
+  <div style="display:flex;gap:6px">
+    <select id="monthM" style="flex:2"></select>
+    <select id="monthY" style="flex:1"></select>
+  </div>
+</div>
         <button class="btn sec small" id="btnReload">↻ โหลดใหม่</button>
       </div>
       <div class="prog"><div id="progBar"></div></div>
@@ -823,7 +829,7 @@ function renderQueue() {
     }
     return `<div class="item q">${img}<div class="info">
       <div class="nm">${esc(it.label)}</div>
-      <div class="mut small">งวด ${esc(it.period.slice(0, 7))} · ${new Date(it.takenAt).toLocaleString('th-TH')}</div>
+      <div class="mut small">งวด ${esc(thMonthLabel(it.period))} · ${new Date(it.takenAt).toLocaleString('th-TH')}</div>
       <div class="qnum">${esc(it.reading)}</div>
       ${it.error ? `<div class="err small">ส่งไม่สำเร็จ: ${esc(it.error)}</div>` : ''}
       </div><button class="del" data-del="${esc(it.id)}">ลบ</button></div>`;
@@ -915,6 +921,48 @@ $('#btnPw').addEventListener('click', async () => {
   const { error } = await sb.auth.updateUser({ password: p1 });
   alert(error ? 'เปลี่ยนไม่สำเร็จ: ' + error.message : '✅ เปลี่ยนรหัสผ่านแล้ว ครั้งหน้าใช้รหัสใหม่');
 });
+</script>
+<script>
+(function () {
+  var TH = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน',
+            'กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+  window.thMonthLabel = function (v) {
+    v = String(v || '');
+    if (v.length < 7) return v;
+    var y = parseInt(v.slice(0, 4), 10), m = parseInt(v.slice(5, 7), 10);
+    return TH[m - 1] + ' ' + (y + 543);
+  };
+  var inp = document.getElementById('month');
+  var mSel = document.getElementById('monthM');
+  var ySel = document.getElementById('monthY');
+  if (!inp || !mSel || !ySel) return;
+
+  TH.forEach(function (n, i) { mSel.add(new Option(n, String(i + 1).padStart(2, '0'))); });
+  var yNow = new Date().getFullYear();
+  for (var y = yNow + 1; y >= 2026; y--) ySel.add(new Option('พ.ศ. ' + (y + 543), String(y)));
+
+  var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  function fromInput() {
+    var v = desc.get.call(inp) || '';
+    if (v.length < 7) return;
+    var yy = v.slice(0, 4);
+    if (!Array.prototype.some.call(ySel.options, function (o) { return o.value === yy; }))
+      ySel.add(new Option('พ.ศ. ' + (Number(yy) + 543), yy));
+    ySel.value = yy; mSel.value = v.slice(5, 7);
+  }
+  Object.defineProperty(inp, 'value', {
+    configurable: true,
+    get: function () { return desc.get.call(inp); },
+    set: function (v) { desc.set.call(inp, v); fromInput(); }
+  });
+  function toInput() {
+    desc.set.call(inp, ySel.value + '-' + mSel.value);
+    inp.dispatchEvent(new Event('change'));
+  }
+  mSel.addEventListener('change', toInput);
+  ySel.addEventListener('change', toInput);
+  fromInput();
+})();
 </script>
 </body>
 </html>
