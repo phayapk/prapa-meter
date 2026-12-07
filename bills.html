@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>บิลและใบเสร็จ</title>
 <script src="theme.js"></script>
+<script src="thai-date.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -219,8 +220,7 @@ const rowsFull = function (b) {
   var mc = r.meter_change_id ? (window.MCMAP || {})[r.meter_change_id] : null;
   var top;
   if (mc) {
-    var p = String(mc.changed_on).split('-');
-    var dTxt = Number(p[2]) + '/' + Number(p[1]) + '/' + (Number(p[0]) + 543);
+    var dTxt = thD(mc.changed_on);    
     var uOld = mc.old_final - r.prev_reading, uNew = r.curr_reading - mc.new_start;
     top = row('เลขครั้งก่อน (มิเตอร์เก่า)', r.prev_reading, 'ลบ.ม.')
         + row('เลขสุดท้ายมิเตอร์เก่า (เปลี่ยน ' + dTxt + ')', mc.old_final, 'ลบ.ม.')
@@ -347,6 +347,5 @@ $('#btnPrint').onclick = () => {
   window.print();
 };
 </script>
-<script src="thai-date.js"></script>
 </body>
 </html>

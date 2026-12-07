@@ -74,6 +74,7 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
 #camTorch{background:#facc15;color:#111}
 #camShot{background:#16a34a;color:#fff;flex:1.6!important}
 </style>
+<script src="thai-date.js"></script>
 </head>
 <body>
 <div id="camBox" style="display:none;position:fixed;inset:0;background:#000;z-index:9999;flex-direction:column">
@@ -388,7 +389,7 @@ async function loadData() {
     const c = JSON.parse(localStorage.getItem('cache_' + S.month) || 'null');
     if (c) {
       S.households = c.hh; S.map = c.map;
-      $('#cacheNote').textContent = `⚠ ออฟไลน์: ใช้ข้อมูลที่โหลดไว้เมื่อ ${new Date(c.at).toLocaleString('th-TH')}`;
+      $('#cacheNote').textContent = `⚠ ออฟไลน์: ใช้ข้อมูลที่โหลดไว้เมื่อ ${thDT(c.at)}`;
     } else {
       S.households = []; S.map = {};
       $('#cacheNote').textContent = '⚠ โหลดข้อมูลไม่ได้: ' + e.message;
@@ -860,7 +861,7 @@ function renderQueue() {
     }
     return `<div class="item q">${img}<div class="info">
       <div class="nm">${esc(it.label)}</div>
-      <div class="mut small">งวด ${esc(thMonthLabel(it.period))} · ${new Date(it.takenAt).toLocaleString('th-TH')}</div>
+      <div class="mut small">งวด ${esc(thMonthLabel(it.period))} · ${thDT(it.takenAt)}</div>
       <div class="qnum">${esc(it.reading)}</div>
       ${it.error ? `<div class="err small">ส่งไม่สำเร็จ: ${esc(it.error)}</div>` : ''}
       </div><button class="del" data-del="${esc(it.id)}">ลบ</button></div>`;
@@ -1002,7 +1003,7 @@ $('#btnPw').addEventListener('click', async () => {
   function setQ(q) { localStorage.setItem(LQ, JSON.stringify(q)); }
   function getC() { try { return JSON.parse(localStorage.getItem(LC) || '[]'); } catch (e) { return []; } }
   function todayTH() { return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); }
-  function thDate(d) { var p = String(d).split('-'); return Number(p[2]) + '/' + Number(p[1]) + '/' + (Number(p[0]) + 543); }
+  function thDate(d) { return thD(d); }
   function pad(n, h) { return String(n).padStart((h && h.meter_digits) || 4, '0'); }
   function el(id) { return document.getElementById(id); }
 
@@ -1142,6 +1143,5 @@ $('#btnPw').addEventListener('click', async () => {
     .observe(rn, { childList: true, characterData: true, subtree: true });
 })();
 </script>
-<script src="thai-date.js"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>รายงานค่าน้ำ</title>
 <script src="theme.js"></script>
+<script src="thai-date.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -207,6 +208,5 @@ $('#btnXls').onclick = () => {
   XLSX.writeFile(wb, `รายงานค่าน้ำ_${D.ym}.xlsx`);
 };
 </script>
-<script src="thai-date.js"></script>
 </body>
 </html>

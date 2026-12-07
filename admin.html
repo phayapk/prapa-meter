@@ -20,6 +20,7 @@
   @media print{.no-print{display:none!important} body{background:#fff}}
 </style>
 <script src="theme.js"></script>
+<script src="thai-date.js"></script>
 <style id="themeGold">
 :root{--g-bg:#f7f1e6;--g-card:#fffdf8;--g-ink:#2d2115;--g-mut:#7b6a52;--g-line:#e7dac2;--g-th:#f3e8d3;--g-pri:#8a5a19;--g-gold:#c9a227;--g-ok:#4d7c3a;--g-bad:#b4412f;--g-inp:#fff;--g-h1:#4a2f14;--g-h2:#8a5a19;--g-soft:rgba(201,162,39,.12)}
 [data-theme=dark]{color-scheme:dark;--g-bg:#15110c;--g-card:#211a12;--g-ink:#f1e6d2;--g-mut:#b5a386;--g-line:#3a2e20;--g-th:#2a2117;--g-pri:#c9973a;--g-gold:#e0bd5a;--g-ok:#6ea85a;--g-bad:#e06a55;--g-inp:#1a140e;--g-h1:#0f0b07;--g-h2:#3b2814;--g-soft:rgba(224,189,90,.10)}
@@ -365,7 +366,7 @@ const rVal = r => num(r[S.rc.value]);
 const rType = r => (S.rc.reset ? r[S.rc.reset] : null) || null;
 const houseNoHtml = h => h.house_no ? esc(h.house_no) : '<span class="text-orange-500 text-xs">ยังไม่ระบุ</span>';
 const byText = v => !v ? '-' : (/^[0-9a-f-]{36}$/i.test(String(v)) ? 'ID ' + String(v).slice(0, 8) : String(v));
-const thTime = v => v ? new Date(v).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+const thTime = v => v ? thDT(v) : '-';
 
 function sortByHouse(a, b) {
   const x = a.house_no, y = b.house_no;
@@ -455,7 +456,7 @@ async function reloadAll() {
     S.staff = staff.data || [];
     detectCols();
     renderAll();
-    $('loadMsg').textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH');
+    $('loadMsg').textContent = 'อัปเดตล่าสุด ' + thT();
   } catch (e) {
     console.error(e);
     $('loadMsg').textContent = '⚠️ โหลดไม่สำเร็จ: ' + (e.message || e);
@@ -953,7 +954,7 @@ init();
   var TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
   function el(id) { return document.getElementById(id); }
   function e(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function thDate(d) { var p = String(d).split('-'); return Number(p[2]) + ' ' + TH[Number(p[1]) - 1] + ' ' + (Number(p[0]) + 543); }
+  function thDate(d) { return thD(d); }
   function thPeriod(d) { var p = String(d).split('-'); return TH[Number(p[1]) - 1] + ' ' + (Number(p[0]) + 543); }
 
   async function loadMC() {
@@ -1049,6 +1050,5 @@ init();
   });
 })();
 </script>
-<script src="thai-date.js"></script>
 </body>
 </html>
