@@ -38,6 +38,8 @@
 <main class="wrap">
   <section id="sUnpaid">
     <input class="in" type="search" id="q" placeholder="🔍 ค้นชื่อ บ้านเลขที่ หรือเลขที่บิล" autocomplete="off">
+    <button type="button" id="btnPayAll" class="hidden"
+  style="width:100%;padding:14px;margin:8px 0;border-radius:10px;background:#15803d;color:#fff;font-size:17px;font-weight:700;border:0;cursor:pointer"></button>
     <div id="list"></div>
   </section>
   <section id="sToday" style="display:none"><div id="todaySum"></div><div id="todayList"></div></section>
@@ -271,6 +273,69 @@ async function decide(id, accept) {
   if (error) return toast('ไม่สำเร็จ: ' + error.message, false);
   toast(accept ? 'รับเงินแล้ว' : 'ไม่รับ รายการคืนกลับให้ผู้ส่งแล้ว'); loadCash();
 }
+</script>
+<script>
+(function () {
+  var btn = document.getElementById('btnPayAll');
+  var listEl = document.getElementById('list');
+  if (!btn || !listEl) return;
+  var busy = false;
+
+  function money(n) { return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function allBills() { try { return Array.isArray(UNPAID) ? UNPAID : []; } catch (e) { return []; } }
+
+  // บิลที่แสดงอยู่บนหน้าจอตอนนี้ (ตามคำค้น)
+  function visible() {
+    var ids = Array.prototype.map.call(listEl.querySelectorAll('[data-pay]'), function (b) { return String(b.dataset.pay); });
+    var seen = {};
+    ids = ids.filter(function (id) { if (seen[id]) return false; seen[id] = 1; return true; });
+    var all = allBills();
+    return ids.map(function (id) {
+      var b = all.find(function (x) { return String(x.id) === id; }) || {};
+      return { id: Number(id), amount: Number(b.amount || 0), bill_no: b.bill_no || ('#' + id) };
+    });
+  }
+
+  function refreshBtn() {
+    if (busy) return;
+    var v = visible();
+    var sum = v.reduce(function (s, b) { return s + b.amount; }, 0);
+    btn.classList.toggle('hidden', v.length < 2);
+    btn.textContent = '💵 รับเงินสดทั้งหมด ' + v.length + ' บิล · ' + money(sum) + ' บาท';
+  }
+  new MutationObserver(refreshBtn).observe(listEl, { childList: true, subtree: true });
+  refreshBtn();
+
+  btn.addEventListener('click', async function () {
+    if (busy) return;
+    var v = visible();
+    if (!v.length) return;
+    var sum = v.reduce(function (s, b) { return s + b.amount; }, 0);
+    if (!confirm('รับเงินสดทั้งหมด ' + v.length + ' บิล\nยอดรวม ' + money(sum) + ' บาท\n\nตรวจนับเงินสดครบแล้วใช่ไหม?')) return;
+    if (!confirm('ยืนยันอีกครั้ง: บันทึกรับเงินสด ' + v.length + ' บิล รวม ' + money(sum) + ' บาท\n(ถ้ามีบิลที่ชำระด้วยการโอน ให้กด "ยกเลิก" แล้วรับบิลนั้นแยก)')) return;
+
+    busy = true; btn.disabled = true;
+    var ok = [], bad = [];
+    for (var i = 0; i < v.length; i++) {
+      btn.textContent = '⏳ กำลังบันทึก ' + (i + 1) + ' / ' + v.length + ' …';
+      try {
+        var r = await sb.rpc('receive_payment', { p_bill_id: v[i].id, p_method: 'cash' });
+        if (r.error) bad.push(v[i].bill_no + ': ' + r.error.message); else ok.push(v[i]);
+      } catch (e) { bad.push(v[i].bill_no + ': ' + e.message); }
+    }
+    busy = false; btn.disabled = false;
+
+    var okSum = ok.reduce(function (s, b) { return s + b.amount; }, 0);
+    var msg = '✅ รับเงินสดแล้ว ' + ok.length + ' บิล รวม ' + money(okSum) + ' บาท';
+    if (ok.length) msg += '\n\nยื่นใบเสร็จเลขที่:\n' + ok.map(function (b) { return b.bill_no; }).join(', ');
+    if (bad.length) msg += '\n\n⚠ ไม่สำเร็จ ' + bad.length + ' บิล:\n' + bad.join('\n');
+    alert(msg);
+
+    if (typeof loadUnpaid === 'function') await loadUnpaid();
+    if (typeof refreshCashBadge === 'function') refreshCashBadge();
+    refreshBtn();
+  });
+})();
 </script>
 </body>
 </html>

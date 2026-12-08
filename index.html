@@ -127,8 +127,8 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
         <div style="flex:1"><label>งวดเดือน</label>
   <input type="hidden" id="month">
   <div style="display:flex;gap:6px">
-    <select id="monthM" style="flex:2"></select>
-    <select id="monthY" style="flex:1"></select>
+    <select id="monthM" style="flex:2;min-width:0;padding:12px 8px"></select>
+    <select id="monthY" style="flex:1;min-width:84px;padding:12px 8px"></select>
   </div>
 </div>
         <button class="btn sec small" id="btnReload">↻ โหลดใหม่</button>
@@ -432,7 +432,7 @@ rows.push(`<div class="item ${st}" data-id="${esc(h.id)}">
 
 // ---------- หน้าถ่ายรูป / กรอกเลข ----------
 function openReading(id) {
-  const h = S.households.find(x => String(x.id) === id); if (!h) return;
+  const h = S.households.find(x => String(x.id) === String(id)); if (!h) return;
   const st = statusOf(h);
   if (st === 'done') return toast('บ้านนี้จดงวดนี้แล้ว หากต้องแก้ไขให้แจ้งผู้ดูแลระบบ', 3500);
   if (st === 'pend') return toast('บ้านนี้บันทึกไว้แล้ว กำลังรอส่ง (ดูที่ปุ่ม "รอส่ง")', 3500);
@@ -971,7 +971,7 @@ $('#btnPw').addEventListener('click', async () => {
 
   TH.forEach(function (n, i) { mSel.add(new Option(n, String(i + 1).padStart(2, '0'))); });
   var yNow = new Date().getFullYear();
-  for (var y = yNow + 1; y >= 2026; y--) ySel.add(new Option('พ.ศ. ' + (y + 543), String(y)));
+  for (var y = yNow + 1; y >= 2026; y--) ySel.add(new Option(String(y + 543), String(y)));
 
   var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
   function fromInput() {
@@ -979,7 +979,7 @@ $('#btnPw').addEventListener('click', async () => {
     if (v.length < 7) return;
     var yy = v.slice(0, 4);
     if (!Array.prototype.some.call(ySel.options, function (o) { return o.value === yy; }))
-      ySel.add(new Option('พ.ศ. ' + (Number(yy) + 543), yy));
+      ySel.add(new Option(String(Number(yy) + 543), yy));
     ySel.value = yy; mSel.value = v.slice(5, 7);
   }
   Object.defineProperty(inp, 'value', {
