@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b6bcb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>จดมิเตอร์ประปา</title>
@@ -73,6 +73,96 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
 #camCancel{background:#fff;color:#334155}
 #camTorch{background:#facc15;color:#111}
 #camShot{background:#16a34a;color:#fff;flex:1.6!important}
+/* ===== หน้าจดมิเตอร์แบบพอดีจอ ===== */
+:root{--hdr:0px}
+body.fit{overflow:hidden;overscroll-behavior:none}
+body.fit #topbar .hnav{display:none}
+#scrRead:not(.hidden),#scrConfirm:not(.hidden){
+  position:fixed;top:var(--hdr);left:0;right:0;bottom:0;max-width:560px;margin:0 auto;
+  display:flex;flex-direction:column;gap:10px;box-sizing:border-box;
+  padding:10px 12px calc(12px + env(safe-area-inset-bottom));
+  background:var(--bg);overflow:hidden;z-index:5}
+
+/* แถวข้อมูลบ้าน */
+.rTop{flex:none;display:flex;align-items:center;gap:10px;margin:0!important;padding:10px 12px!important}
+.rBack{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;font-size:22px;cursor:pointer}
+.rWho{flex:1;min-width:0}
+.rName{font-size:19px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rMeter{font-size:14px;opacity:.65;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rPrevBox{flex:none;text-align:right;line-height:1.1}
+.rPrevBox span{display:block;font-size:12px;opacity:.65}
+.rPrevBox b{font-size:26px;font-variant-numeric:tabular-nums;letter-spacing:1px}
+
+/* ป้ายเปลี่ยนมิเตอร์ */
+#mcBanner:not(.hidden){flex:none;padding:8px 12px;border-radius:12px;background:#fff7ed;color:#9a3412;font-size:14px;line-height:1.45;max-height:20dvh;overflow:auto}
+#mcBanner .btn{display:inline-block;width:auto;margin:6px 0 0;padding:6px 12px;font-size:14px}
+
+/* พื้นที่รูป */
+.photoArea{position:relative;flex:1 1 auto;min-height:130px;border-radius:18px;overflow:hidden;background:#0b1220;display:flex}
+.photoArea #photoLabel{flex:1;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  border:2px dashed rgba(255,255,255,.3);border-radius:18px;color:#fff;font-size:21px;font-weight:700;cursor:pointer;
+  background:radial-gradient(circle at 50% 45%,rgba(59,130,246,.35),transparent 70%)}
+.photoArea #photoLabel::after{content:'แตะเพื่อเปิดกล้อง';font-size:14px;font-weight:400;opacity:.7}
+.photoArea #preview{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;margin:0;border-radius:0;max-height:none;cursor:zoom-in}
+.photoArea:has(#preview:not(.hidden)) #photoLabel{position:absolute;right:10px;bottom:10px;z-index:2;flex:none;flex-direction:row;
+  padding:10px 16px;font-size:15px;border:0;border-radius:999px;background:rgba(0,0,0,.6);backdrop-filter:blur(6px)}
+.photoArea:has(#preview:not(.hidden)) #photoLabel::after{content:none}
+.photoArea:has(#preview:not(.hidden))::before{content:'🔍 แตะรูปเพื่อขยาย';position:absolute;left:10px;top:10px;z-index:2;
+  padding:5px 10px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:13px;pointer-events:none}
+
+/* ช่องกรอกเลข */
+.rEntry{flex:none}
+#scrRead #reading{width:100%;box-sizing:border-box;padding:8px 12px;font-size:clamp(34px,10vw,46px);font-weight:700;text-align:center;
+  letter-spacing:.3em;text-indent:.3em;font-variant-numeric:tabular-nums;border:2px solid rgba(127,127,127,.35);border-radius:16px;outline:none}
+#scrRead #reading:focus{border-color:var(--pri);box-shadow:0 0 0 4px rgba(37,99,235,.18)}
+#scrRead #reading::placeholder{color:rgba(127,127,127,.35)}
+.rLine{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-height:20px;margin-top:6px;font-size:14px}
+#liveUnits{font-weight:700;color:var(--pri);white-space:nowrap}
+#aiHint{font-size:13px;text-align:right;line-height:1.35}
+#scrRead #readErr{margin:4px 0 0;font-size:14px}
+#scrRead #readErr:empty{display:none}
+
+/* ปุ่มล่าง + แผ่นเปลี่ยนมิเตอร์ */
+.rActions{flex:none;display:flex;gap:8px;align-items:stretch}
+.rActions>.btn{margin:0;flex:1;padding:16px;font-size:18px;border-radius:14px}
+#mcBox{flex:none;margin:0}
+#mcBox:not([open]){padding:0!important;background:transparent!important;box-shadow:none!important}
+#mcBox>summary{list-style:none;height:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:0 14px;
+  border-radius:14px;border:1px solid rgba(127,127,127,.35);font-weight:600;font-size:15px;cursor:pointer;white-space:nowrap}
+#mcBox>summary::-webkit-details-marker{display:none}
+#mcBox[open]{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:calc(100dvh - var(--hdr) - 10px);overflow:auto;
+  z-index:60;border-radius:20px 20px 0 0;padding:4px 16px calc(16px + env(safe-area-inset-bottom))!important;box-shadow:0 -10px 30px rgba(0,0,0,.25)}
+#mcBox[open]>summary{border:0;justify-content:space-between;padding:14px 0;font-size:18px;height:auto}
+#mcBox[open]>summary::after{content:'✕';font-size:20px;opacity:.6}
+#mcBg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:55}
+
+/* หน้ายืนยัน */
+.cHead{flex:none;text-align:center;margin:0!important;padding:10px 12px!important}
+.cName{font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cPhotoArea{position:relative;flex:1 1 auto;min-height:110px;border-radius:18px;overflow:hidden;background:#0b1220}
+.cPhotoArea:has(#cPhoto.hidden){display:none}
+.cPhotoArea #cPhoto{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;margin:0;border-radius:0;max-height:none;cursor:zoom-in}
+.cNums{flex:none;margin:0!important;padding:12px 14px!important;text-align:center}
+#scrConfirm #cBig{font-size:clamp(48px,16vw,72px);font-weight:800;line-height:1;letter-spacing:.08em;color:var(--pri);font-variant-numeric:tabular-nums;margin:0 0 10px}
+.cRow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cRow>div{border-radius:12px;padding:8px;background:rgba(127,127,127,.1)}
+.cRow span{display:block;font-size:12px;opacity:.65}
+.cRow b{font-size:22px;font-variant-numeric:tabular-nums}
+.cUse b{color:var(--pri)}
+.cRow small{font-size:13px;opacity:.65;margin-left:4px}
+#scrConfirm #cType{margin-top:8px}
+#scrConfirm #cWarn{margin-top:8px;text-align:left;font-size:14px;max-height:16dvh;overflow:auto}
+#cConfirmBox:not(.hidden){display:flex;gap:10px;align-items:flex-start;text-align:left;margin-top:8px;padding:10px;border-radius:12px;
+  background:#fef3c7;color:#92400e;font-size:15px;font-weight:600}
+#cConfirmBox input{width:22px;height:22px;flex:none;margin:0}
+.cActions{flex:none;display:grid;grid-template-columns:1fr 2fr;gap:8px}
+.cActions .btn{margin:0;padding:16px 8px;font-size:18px;border-radius:14px}
+
+/* ดูรูปเต็มจอ */
+#zoomView{position:fixed;inset:0;z-index:100;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#zoomView img{max-width:100%;max-height:100%;object-fit:contain;transition:transform .2s;cursor:zoom-in}
+#zoomView img.zin{transform:scale(2.5);cursor:zoom-out}
+#zoomView span{position:absolute;top:calc(12px + env(safe-area-inset-top));right:16px;color:#fff;font-size:30px;cursor:pointer}
 </style>
 <script src="thai-date.js"></script>
 </head>
@@ -146,67 +236,83 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
   </section>
 
   <!-- ===== หน้าถ่ายรูป + กรอกเลข ===== -->
-  <section id="scrRead" class="screen hidden">
-    <div class="subnav"><button class="btn ghost" data-go="scrList">← รายชื่อบ้าน</button></div>
-    <div id="mcBanner" class="card hidden" style="border:2px solid #f59e0b"></div>
-<details id="mcBox" class="card">
-  <summary style="cursor:pointer;font-weight:600">🔄 บันทึกเปลี่ยนมิเตอร์</summary>
-  <div id="mcForm">
-    <label>วันที่เปลี่ยน</label><input type="date" id="mcDate">
-    <label>เลขสุดท้ายของมิเตอร์เก่า</label><input id="mcOld" inputmode="numeric">
-    <label>เลขเริ่มต้นของมิเตอร์ใหม่</label><input id="mcNew" inputmode="numeric">
-    <label>หมายเหตุ (ถ้ามี)</label><input id="mcNote">
-    <p id="mcErr" class="small" style="color:#dc2626"></p>
-    <button type="button" class="btn" id="mcSave">ถัดไป: ตรวจสอบข้อมูล →</button>
+<section id="scrRead" class="screen hidden">
+  <div class="card rTop">
+    <button type="button" class="rBack" data-go="scrList" aria-label="กลับรายชื่อบ้าน">←</button>
+    <div class="rWho">
+      <div id="rName" class="rName"></div>
+      <div id="rInfo" class="rMeter"></div>
+    </div>
+    <div class="rPrevBox"><span>ครั้งก่อน</span><b id="rPrev"></b></div>
   </div>
-  <div id="mcReview" class="hidden">
-    <h3 style="margin:8px 0">ตรวจสอบก่อนบันทึก</h3>
-    <table id="mcRevTable" style="width:100%;font-size:16px"></table>
-    <div id="mcRevWarn" class="small" style="color:#b45309;margin-top:6px"></div>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <button type="button" class="btn ghost" id="mcBack" style="flex:1">← แก้ไข</button>
-      <button type="button" class="btn" id="mcOk" style="flex:2">✓ ยืนยันบันทึก</button>
-    </div>
+
+  <div id="mcBanner" class="hidden"></div>
+
+  <div class="photoArea">
+    <label class="photoBtn" for="photo" id="photoLabel">📷 ถ่ายรูปมิเตอร์</label>
+    <input type="file" id="photo" accept="image/*" capture="environment" class="hidden">
+    <img id="preview" class="preview hidden" alt="รูปมิเตอร์">
   </div>
-</details>
-    <div class="card">
-      <div id="rName" class="hname"></div>
-      <div id="rInfo" class="mut"></div>
-      <div class="prev">เลขครั้งก่อน: <b id="rPrev"></b></div>
-    </div>
-    <div class="card">
-      <label class="photoBtn" for="photo" id="photoLabel">📷 ถ่ายรูปมิเตอร์</label>
-      <input type="file" id="photo" accept="image/*" capture="environment" class="hidden">
-      <img id="preview" class="preview hidden" alt="">
-      <label>เลขที่อ่านได้บนมิเตอร์</label>
-      <input type="text" id="reading" inputmode="numeric" pattern="[0-9]*" class="numIn" autocomplete="off">
-      <div id="aiHint" style="font-size:14px;margin-top:6px;line-height:1.4"></div>
-<select id="resetType" class="hidden"><option value="">ปกติ</option></select>
-      <p id="readErr" class="err"></p>
-      <button class="btn" id="btnNext">ถัดไป: ตรวจสอบตัวเลข →</button>
-    </div>
-  </section>
+
+  <div class="rEntry">
+    <input type="text" id="reading" inputmode="numeric" pattern="[0-9]*" class="numIn" autocomplete="off" enterkeyhint="next" aria-label="เลขที่อ่านได้บนมิเตอร์">
+    <div class="rLine"><span id="liveUnits"></span><span id="aiHint"></span></div>
+    <p id="readErr" class="err"></p>
+  </div>
+  <select id="resetType" class="hidden"><option value="">ปกติ</option></select>
+
+  <div class="rActions">
+    <details id="mcBox" class="card">
+      <summary>🔄 เปลี่ยนมิเตอร์</summary>
+      <div id="mcForm">
+        <label>วันที่เปลี่ยน</label><input type="date" id="mcDate">
+        <label>เลขสุดท้ายของมิเตอร์เก่า</label><input id="mcOld" inputmode="numeric">
+        <label>เลขเริ่มต้นของมิเตอร์ใหม่</label><input id="mcNew" inputmode="numeric">
+        <label>หมายเหตุ (ถ้ามี)</label><input id="mcNote">
+        <p id="mcErr" class="small" style="color:#dc2626"></p>
+        <button type="button" class="btn" id="mcSave">ถัดไป: ตรวจสอบข้อมูล →</button>
+      </div>
+      <div id="mcReview" class="hidden">
+        <h3 style="margin:8px 0">ตรวจสอบก่อนบันทึก</h3>
+        <table id="mcRevTable" style="width:100%;font-size:16px"></table>
+        <div id="mcRevWarn" class="small" style="color:#b45309;margin-top:6px"></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button type="button" class="btn ghost" id="mcBack" style="flex:1">← แก้ไข</button>
+          <button type="button" class="btn" id="mcOk" style="flex:2">✓ ยืนยันบันทึก</button>
+        </div>
+      </div>
+    </details>
+    <button type="button" class="btn" id="btnNext">ตรวจสอบตัวเลข →</button>
+  </div>
+</section>
 
   <!-- ===== หน้ายืนยันตัวเลขใหญ่ ===== -->
-  <section id="scrConfirm" class="screen hidden">
-    <div class="card center">
-      <div class="mut">ตรวจสอบเลขที่อ่านได้ให้ตรงกับรูป</div>
-      <div id="cName" class="hname"></div>
-      <div id="cBig" class="big"></div>
-      <div class="grid2">
-        <div><div class="mut small">เลขครั้งก่อน</div><div id="cPrev" class="mid"></div></div>
-        <div><div class="mut small">ใช้น้ำ (หน่วย)</div><div id="cUnits" class="mid"></div></div>
-      </div>
-      <div id="cType" class="mut"></div>
-      <div id="cWarn" class="warn hidden"></div>
-      <label id="cConfirmBox" class="hidden" style="display:block;margin-top:8px">
-  <input type="checkbox" id="cConfirmChk"> ตรวจดูมิเตอร์แล้ว เลขถูกต้อง (มิเตอร์ไม่ได้ถูกเปลี่ยนใหม่)
-</label>
-      <img id="cPhoto" class="preview hidden" alt="">
+<section id="scrConfirm" class="screen hidden">
+  <div class="card cHead">
+    <div class="mut small">ตรวจสอบเลขให้ตรงกับรูป</div>
+    <div id="cName" class="cName"></div>
+  </div>
+
+  <div class="cPhotoArea"><img id="cPhoto" class="preview hidden" alt="รูปมิเตอร์"></div>
+
+  <div class="card cNums">
+    <div id="cBig" class="big"></div>
+    <div class="cRow">
+      <div><span>ครั้งก่อน</span><b id="cPrev"></b></div>
+      <div class="cUse"><span>ใช้น้ำ</span><b id="cUnits"></b><small>หน่วย</small></div>
     </div>
-    <button class="btn ok huge" id="btnSave">✓ ถูกต้อง บันทึก</button>
-    <button class="btn sec" data-go="scrRead">✗ ไม่ถูก กลับไปแก้</button>
-  </section>
+    <div id="cType" class="mut small"></div>
+    <div id="cWarn" class="warn hidden"></div>
+    <label id="cConfirmBox" class="hidden">
+      <input type="checkbox" id="cConfirmChk"> <span>ตรวจดูมิเตอร์แล้ว เลขถูกต้อง (มิเตอร์ไม่ได้ถูกเปลี่ยนใหม่)</span>
+    </label>
+  </div>
+
+  <div class="cActions">
+    <button type="button" class="btn sec" data-go="scrRead">✗ แก้</button>
+    <button type="button" class="btn ok" id="btnSave">✓ ถูกต้อง บันทึก</button>
+  </div>
+</section>
 
   <!-- ===== หน้ารอส่ง (ออฟไลน์) ===== -->
   <section id="scrQueue" class="screen hidden">
@@ -440,8 +546,8 @@ function openReading(id) {
   if (S.photoUrl) URL.revokeObjectURL(S.photoUrl); S.photoUrl = null;
   const m = S.map[h.id] || {};
   $('#rName').textContent = h.owner_name;
-  $('#rInfo').textContent = `บ้านเลขที่ ${h.house_no || 'ยังไม่ระบุ'} · หมายเลขมิเตอร์ ${h.meter_no || '-'} · ${h.meter_digits || 4} หลัก`;
-  $('#rPrev').textContent = fmt(m.prev, h.meter_digits) + (m.prevPeriod ? '' : ' (เลขเริ่มต้น)');
+document.getElementById('rInfo').textContent = 'มิเตอร์ ' + (h.meter_no || '-');
+document.getElementById('rPrev').textContent = fmt(m.prev, h.meter_digits);
   $('#reading').value = ''; $('#reading').maxLength = h.meter_digits || 4;
   $('#resetType').value = ''; $('#readErr').textContent = '';
   $('#preview').classList.add('hidden'); $('#photo').value = '';
@@ -716,7 +822,7 @@ document.getElementById('btnNext').addEventListener('click', function () {
   var unusual = units > 500;
   S.pending = { curr: curr, type: type, units: units, unusual: unusual };
 
-  document.getElementById('cName').textContent = h.owner_name + ' · บ้าน ' + (h.house_no || '-');
+document.getElementById('cName').textContent = h.owner_name + ' · มิเตอร์ ' + (h.meter_no || '-');
   document.getElementById('cBig').textContent = fmt(curr, digits);
   document.getElementById('cPrev').textContent = mc ? fmt(mc.new_start, digits) + ' (เลขเริ่มมิเตอร์ใหม่)' : fmt(prev, digits);
   document.getElementById('cUnits').textContent = units;
@@ -1141,6 +1247,94 @@ $('#btnPw').addEventListener('click', async () => {
   var rn = el('rName');
   if (rn) new MutationObserver(function () { showMcBanner(); })
     .observe(rn, { childList: true, characterData: true, subtree: true });
+})();
+</script>
+<script>
+(function () {
+  function el(id) { return document.getElementById(id); }
+  var bar = el('topbar'), sR = el('scrRead'), sC = el('scrConfirm');
+  var inp = el('reading'), live = el('liveUnits'), mcBox = el('mcBox');
+
+  // ความสูงแถบบน เพื่อให้หน้าจดพอดีจอ
+  function setHdr() {
+    var h = bar && !bar.classList.contains('hidden') ? bar.offsetHeight : 0;
+    document.documentElement.style.setProperty('--hdr', h + 'px');
+  }
+  if (bar && window.ResizeObserver) new ResizeObserver(setHdr).observe(bar);
+  window.addEventListener('resize', setHdr);
+
+  // อยู่หน้าจดหรือหน้ายืนยัน = ล็อกไม่ให้เลื่อน
+  function syncFit() {
+    var on = !sR.classList.contains('hidden') || !sC.classList.contains('hidden');
+    document.body.classList.toggle('fit', on);
+    setHdr();
+  }
+  [sR, sC].forEach(function (s) {
+    new MutationObserver(syncFit).observe(s, { attributes: true, attributeFilter: ['class'] });
+  });
+  syncFit();
+
+  // แสดงหน่วยที่ใช้ระหว่างพิมพ์
+  function calc() {
+    var h = S.cur; if (!h || !live) return;
+    var raw = inp.value.trim();
+    live.textContent = ''; live.style.color = '';
+    if (!raw || /\D/.test(raw)) return;
+    var digits = h.meter_digits || 4, max = Math.pow(10, digits);
+    var curr = parseInt(raw, 10), prev = Number((S.map[h.id] || {}).prev ?? 0);
+    var mc = window.pendingMC ? pendingMC(h.id) : null, u;
+    if (mc) u = (mc.old_final - prev) + (curr - mc.new_start);
+    else if (curr >= prev) u = curr - prev;
+    else if (raw.length < digits) return;          // ยังพิมพ์ไม่ครบ
+    else u = max - prev + curr;                      // มิเตอร์วนรอบ
+    live.textContent = 'ใช้น้ำ ≈ ' + u + ' หน่วย';
+    if (u > 500 || u < 0) live.style.color = '#dc2626';
+  }
+  inp.addEventListener('input', calc);
+  inp.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); el('btnNext').click(); }
+  });
+
+  // เปิดบ้านใหม่: ตั้งตัวอย่าง 0000 ตามจำนวนหลัก
+  new MutationObserver(function () {
+    if (S.cur) inp.placeholder = '0'.repeat(S.cur.meter_digits || 4);
+    calc();
+  }).observe(el('rName'), { childList: true, characterData: true, subtree: true });
+
+  // ถ่ายรูปเสร็จ: เปิดแป้นตัวเลขให้เลย
+  var pv = el('preview');
+  new MutationObserver(function () {
+    if (!pv.classList.contains('hidden') && !inp.value) setTimeout(function () { inp.focus(); }, 300);
+  }).observe(pv, { attributes: true, attributeFilter: ['class'] });
+
+  // แตะรูป = ดูเต็มจอ / แตะอีกครั้ง = ซูมตรงจุดนั้น
+  function zoom(src) {
+    if (!src) return;
+    var v = document.createElement('div'); v.id = 'zoomView';
+    v.innerHTML = '<img alt="รูปมิเตอร์"><span>✕</span>';
+    var im = v.querySelector('img'); im.src = src;
+    im.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var r = im.getBoundingClientRect();
+      if (!im.classList.contains('zin'))
+        im.style.transformOrigin = ((e.clientX - r.left) / r.width * 100) + '% ' + ((e.clientY - r.top) / r.height * 100) + '%';
+      im.classList.toggle('zin');
+    });
+    v.addEventListener('click', function () { v.remove(); });
+    document.body.appendChild(v);
+  }
+  pv.addEventListener('click', function () { zoom(pv.src); });
+  el('cPhoto').addEventListener('click', function () { zoom(el('cPhoto').src); });
+
+  // ฟอร์มเปลี่ยนมิเตอร์: พื้นหลังมืด แตะเพื่อปิด
+  if (mcBox) mcBox.addEventListener('toggle', function () {
+    var bg = el('mcBg');
+    if (mcBox.open && !bg) {
+      bg = document.createElement('div'); bg.id = 'mcBg';
+      bg.addEventListener('click', function () { mcBox.open = false; });
+      sR.appendChild(bg);
+    } else if (!mcBox.open && bg) bg.remove();
+  });
 })();
 </script>
 </body>
