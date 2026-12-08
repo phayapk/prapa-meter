@@ -978,7 +978,13 @@ init();
     }).join('');
   }
 
-  el('mcAdmin').addEventListener('toggle', function () { if (el('mcAdmin').open) loadMC(); });
+  el('mcAdmin').addEventListener('toggle', function () {
+    if (!el('mcAdmin').open) return;
+    var today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    if (!el('mcaDate').value) el('mcaDate').value = today;
+    el('mcaDate').max = today;
+    loadMC();
+  });
 
   el('mcRows').addEventListener('click', async function (ev) {
     var b = ev.target.closest('[data-mcadel]'); if (!b) return;

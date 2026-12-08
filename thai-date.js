@@ -93,12 +93,17 @@
     function toInput() {
       if (dS) fillDays();
       var ok = yS.value && mS.value && (!dS || dS.value);
-      var v = ok ? yS.value + '-' + mS.value + (dS ? '-' + dS.value : '') : '';
+      if (!ok) {                       // ยังเลือกไม่ครบ: ไม่ล้างช่องที่เลือกไว้
+        desc.set.call(inp, '');
+        return;
+      }
+      var v = yS.value + '-' + mS.value + (dS ? '-' + dS.value : '');
       var mx = inp.getAttribute('max') || inp.max, mn = inp.getAttribute('min') || inp.min;
-      if (v && mx && mx.length === v.length && v > mx) { v = mx; if (window.toast) toast('เลือกวันในอนาคตไม่ได้'); }
-      if (v && mn && mn.length === v.length && v < mn) v = mn;
+      var fixed = false;
+      if (mx && mx.length === v.length && v > mx) { v = mx; fixed = true; if (window.toast) toast('เลือกวันในอนาคตไม่ได้'); }
+      if (mn && mn.length === v.length && v < mn) { v = mn; fixed = true; }
       desc.set.call(inp, v);
-      fromInput();
+      if (fixed) fromInput();          // ปรับช่องให้ตรงเฉพาะตอนที่วันถูกเลื่อน
       inp.dispatchEvent(new Event('input', { bubbles: true }));
       inp.dispatchEvent(new Event('change', { bubbles: true }));
     }

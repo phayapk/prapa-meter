@@ -300,7 +300,7 @@ async function decide(id, accept) {
     if (busy) return;
     var v = visible();
     var sum = v.reduce(function (s, b) { return s + b.amount; }, 0);
-    btn.classList.toggle('hidden', v.length < 2);
+    btn.style.display = v.length < 2 ? 'none' : 'block';
     btn.textContent = '💵 รับเงินสดทั้งหมด ' + v.length + ' บิล · ' + money(sum) + ' บาท';
   }
   new MutationObserver(refreshBtn).observe(listEl, { childList: true, subtree: true });
