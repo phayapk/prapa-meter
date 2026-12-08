@@ -1,33 +1,52 @@
-// แปลงช่องวันที่/เดือนของเบราว์เซอร์ เป็น วัน / เดือนไทย / ปี พ.ศ.
+// วันที่ภาษาไทย/พ.ศ.: ฟังก์ชันจัดรูปแบบ + แปลงช่องวันที่ของเบราว์เซอร์
 (function () {
   var TH = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน',
             'กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+  var TZ = 'Asia/Bangkok';
+  function toD(v) {
+    if (v === null || v === undefined || v === '') return null;
+    var s = String(v);
+    var d = new Date(s.length === 10 ? s + 'T00:00:00+07:00' : v);
+    return isNaN(d) ? null : d;
+  }
+  // 15 พ.ย. 2569
+  window.thD = function (v) {
+    var d = toD(v); if (!d) return '-';
+    return d.toLocaleDateString('th-TH', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
+  };
+  // 09:00 น. (ไม่ใส่ค่า = เวลาตอนนี้)
+  window.thT = function (v) {
+    var d = (v === undefined) ? new Date() : toD(v); if (!d) return '-';
+    return d.toLocaleTimeString('th-TH', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.';
+  };
+  // 15 พ.ย. 2569 09:00 น.
+  window.thDT = function (v) { var d = toD(v); return d ? thD(d) + ' ' + thT(d) : '-'; };
+  // พฤศจิกายน 2569
+  window.thM = function (v) {
+    var s = String(v || ''); if (s.length < 7) return s || '-';
+    return TH[Number(s.slice(5, 7)) - 1] + ' ' + (Number(s.slice(0, 4)) + 543);
+  };
+  window.thDateText = function (v, withTime) { return withTime ? thDT(v) : thD(v); };
+
+  // ---------- แปลงช่อง type=date / type=month ----------
   var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  var descD = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'valueAsDate');
   function pad2(n) { return String(n).padStart(2, '0'); }
   function daysIn(y, m) { return new Date(y, m, 0).getDate(); }
   function hasOpt(sel, v) { return Array.prototype.some.call(sel.options, function (o) { return o.value === v; }); }
-
-  // ใช้แสดงวันที่เป็นข้อความ เช่น thDateText('2026-12-07') -> 7 ธันวาคม 2569
-  window.thDateText = function (v, withTime) {
-    if (!v) return '-';
-    var d = new Date(String(v).length === 10 ? v + 'T00:00:00+07:00' : v);
-    if (isNaN(d)) return String(v);
-    var o = { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' };
-    if (withTime) { o.hour = '2-digit'; o.minute = '2-digit'; }
-    return d.toLocaleString('th-TH', o) + (withTime ? ' น.' : '');
-  };
 
   function convert(inp) {
     if (inp.dataset.thai) return;
     var kind = inp.type;
     inp.dataset.thai = kind;
-
     var wrap = document.createElement('span');
     wrap.style.cssText = 'display:inline-flex;gap:4px;max-width:100%;' + (inp.style.width === 'auto' ? '' : 'width:100%;');
     function mk(flex, first) {
       var s = document.createElement('select');
       s.className = inp.className;
       s.style.flex = flex; s.style.minWidth = '0'; s.style.width = 'auto';
+      s.disabled = inp.disabled;
+      if (inp.required) s.required = true;
       s.add(new Option(first, ''));
       wrap.appendChild(s);
       return s;
@@ -35,6 +54,7 @@
     var dS = kind === 'date' ? mk('1', 'วัน') : null;
     var mS = mk('2', 'เดือน');
     var yS = mk('1.5', 'ปี พ.ศ.');
+    inp.required = false;
     TH.forEach(function (n, i) { mS.add(new Option(n, pad2(i + 1))); });
     var yn = new Date().getFullYear();
     for (var y = yn + 1; y >= yn - 2; y--) yS.add(new Option('พ.ศ. ' + (y + 543), String(y)));
@@ -58,28 +78,38 @@
     function toInput() {
       if (dS) fillDays();
       var ok = yS.value && mS.value && (!dS || dS.value);
-      desc.set.call(inp, ok ? yS.value + '-' + mS.value + (dS ? '-' + dS.value : '') : '');
+      var v = ok ? yS.value + '-' + mS.value + (dS ? '-' + dS.value : '') : '';
+      var mx = inp.getAttribute('max'), mn = inp.getAttribute('min');
+      if (v && mx && mx.length === v.length && v > mx) { v = mx; if (window.toast) toast('เลือกวันในอนาคตไม่ได้'); }
+      if (v && mn && mn.length === v.length && v < mn) v = mn;
+      desc.set.call(inp, v);
+      fromInput();
       inp.dispatchEvent(new Event('input', { bubbles: true }));
       inp.dispatchEvent(new Event('change', { bubbles: true }));
     }
-
     Object.defineProperty(inp, 'value', {
       configurable: true,
       get: function () { return desc.get.call(inp); },
       set: function (v) { desc.set.call(inp, v); fromInput(); }
     });
+    if (descD) Object.defineProperty(inp, 'valueAsDate', {
+      configurable: true,
+      get: function () { return descD.get.call(inp); },
+      set: function (v) { descD.set.call(inp, v); fromInput(); }
+    });
     [dS, mS, yS].forEach(function (s) { if (s) s.addEventListener('change', toInput); });
-
     inp.style.display = 'none';
     inp.parentNode.insertBefore(wrap, inp.nextSibling);
     if (dS) fillDays();
     fromInput();
   }
-
   function scan() {
-    document.querySelectorAll('input[type=date]:not([data-thai]),input[type=month]:not([data-thai])')
-      .forEach(convert);
+    document.querySelectorAll('input[type=date]:not([data-thai]),input[type=month]:not([data-thai])').forEach(convert);
   }
-  scan();
-  new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  function start() {
+    scan();
+    new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();
