@@ -6,6 +6,7 @@
 <title>รับเงินค่าน้ำ</title>
 <script src="theme.js"></script>
 <script src="thai-date.js"></script>
+<script src="dialog.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -149,13 +150,13 @@ async function pay(id, method) {
   if (busy) return;
   const b = UNPAID.find(x => x.id === id); if (!b) return;
   const h = b.households || {};
-  if (!confirm(`ยืนยันรับเงิน${method === 'cash' ? 'สด' : 'โอน'}\n\n${h.owner_name || '-'}\nหมายเลขมิเตอร์ ${h.meter_no || '-'}\nเลขที่ ${b.bill_no}\nจำนวน ${money(b.amount)} บาท`)) return;
+  if (!await bigAsk(`ยืนยันรับเงิน${method === 'cash' ? 'สด' : 'โอน'}\n\n${h.owner_name || '-'}\nหมายเลขมิเตอร์ ${h.meter_no || '-'}\nเลขที่ ${b.bill_no}\nจำนวน ${money(b.amount)} บาท`)) return;
   busy = true;
   const { error } = await sb.rpc('receive_payment', { p_bill_id: id, p_method: method });
   busy = false;
   if (error) return toast('บันทึกไม่สำเร็จ: ' + error.message, false);
   $('#qrBox').style.display = 'none';
-  alert(`✅ บันทึกรับเงินแล้ว\n\nยื่นใบเสร็จเลขที่ ${b.bill_no} ให้ ${h.owner_name || 'ลูกบ้าน'}`);
+  await bigTell(`✅ บันทึกรับเงินแล้ว\n\nยื่นใบเสร็จเลขที่ ${b.bill_no} ให้ ${h.owner_name || 'ลูกบ้าน'}`);
   loadUnpaid(); refreshCashBadge();
 }
 
@@ -184,7 +185,7 @@ async function loadToday() {
 }
 $('#todayList').onclick = async e => {
   const v = e.target.closest('[data-void]'); if (!v) return;
-  const reason = prompt('เหตุผลที่ยกเลิก (ต้องใส่)'); if (!reason || !reason.trim()) return;
+  const reason = await bigText('เหตุผลที่ยกเลิก (ต้องใส่)'); if (!reason || !reason.trim()) return;
   const { error } = await sb.rpc('void_payment', { p_payment_id: +v.dataset.void, p_reason: reason.trim() });
   if (error) return toast('ยกเลิกไม่สำเร็จ: ' + error.message, false);
   toast('ยกเลิกแล้ว บิลกลับเป็นค้างชำระ'); loadToday(); refreshCashBadge();
@@ -266,7 +267,7 @@ async function showItems(id) {
 
 async function handover(c) {
   if (busy) return;
-  if (!confirm(`ส่งเงินสดให้เหรัญญิก\n\n${c.payment_count} รายการ\nรวม ${money(c.amount)} บาท\n\nนับเงินให้ตรงก่อนกด OK`)) return;
+  if (!await bigAsk(`ส่งเงินสดให้เหรัญญิก\n\n${c.payment_count} รายการ\nรวม ${money(c.amount)} บาท\n\nนับเงินให้ตรงก่อนกด OK`)) return;
   busy = true;
   const { error } = await sb.rpc('create_handover', { p_note: null });
   busy = false;
@@ -276,8 +277,8 @@ async function handover(c) {
 
 async function decide(id, accept) {
   let note = null;
-  if (accept) { if (!confirm('ยืนยันว่านับเงินครบตามยอดแล้ว?')) return; }
-  else { note = prompt('เหตุผลที่ไม่รับ (เช่น เงินขาด 20 บาท)'); if (!note || !note.trim()) return; }
+  if (accept) { if (!await bigAsk('ยืนยันว่านับเงินครบตามยอดแล้ว?')) return; }
+  else { note = await bigText('เหตุผลที่ไม่รับ (เช่น เงินขาด 20 บาท)'); if (!note || !note.trim()) return; }
   const { error } = await sb.rpc('decide_handover', { p_id: id, p_accept: accept, p_note: note });
   if (error) return toast('ไม่สำเร็จ: ' + error.message, false);
   toast(accept ? 'รับเงินแล้ว' : 'ไม่รับ รายการคืนกลับให้ผู้ส่งแล้ว'); loadCash();
@@ -320,8 +321,8 @@ async function decide(id, accept) {
     var v = visible();
     if (!v.length) return;
     var sum = v.reduce(function (s, b) { return s + b.amount; }, 0);
-    if (!confirm('รับเงินสดทั้งหมด ' + v.length + ' บิล\nยอดรวม ' + money(sum) + ' บาท\n\nตรวจนับเงินสดครบแล้วใช่ไหม?')) return;
-    if (!confirm('ยืนยันอีกครั้ง: บันทึกรับเงินสด ' + v.length + ' บิล รวม ' + money(sum) + ' บาท\n(ถ้ามีบิลที่ชำระด้วยการโอน ให้กด "ยกเลิก" แล้วรับบิลนั้นแยก)')) return;
+    if (!await bigAsk('รับเงินสดทั้งหมด ' + v.length + ' บิล\nยอดรวม ' + money(sum) + ' บาท\n\nตรวจนับเงินสดครบแล้วใช่ไหม?')) return;
+    if (!await bigAsk('ยืนยันอีกครั้ง: บันทึกรับเงินสด ' + v.length + ' บิล รวม ' + money(sum) + ' บาท\n(ถ้ามีบิลที่ชำระด้วยการโอน ให้กด "ยกเลิก" แล้วรับบิลนั้นแยก)')) return;
 
     busy = true; btn.disabled = true;
     var ok = [], bad = [];
@@ -338,7 +339,7 @@ async function decide(id, accept) {
     var msg = '✅ รับเงินสดแล้ว ' + ok.length + ' บิล รวม ' + money(okSum) + ' บาท';
     if (ok.length) msg += '\n\nยื่นใบเสร็จเลขที่:\n' + ok.map(function (b) { return b.bill_no; }).join(', ');
     if (bad.length) msg += '\n\n⚠ ไม่สำเร็จ ' + bad.length + ' บิล:\n' + bad.join('\n');
-    alert(msg);
+    await bigTell(msg);
 
     if (typeof loadUnpaid === 'function') await loadUnpaid();
     if (typeof refreshCashBadge === 'function') refreshCashBadge();

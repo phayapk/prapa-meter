@@ -6,6 +6,7 @@
 <title>บิลและใบเสร็จ</title>
 <script src="theme.js"></script>
 <script src="thai-date.js"></script>
+<script src="dialog.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -336,13 +337,13 @@ $('#btnSave').onclick = async () => {
   toast('บันทึกการตั้งค่าแล้ว'); render();
 };
 
-$('#btnPrint').onclick = () => {
+$('#btnPrint').onclick = async () => {
   if (!BILLS.length) return toast('ไม่มีรายการให้พิมพ์', false);
   if (MODE === 'bill') {
     if ($('#optBank').checked && !isThaiQR(BQ)) return toast('ยังไม่ได้อัปโหลด QR รับเงินของธนาคาร', false);
-    if (!payList().length && !confirm('ยังไม่ได้เลือกช่องทางชำระเงิน พิมพ์ต่อไหม?')) return;
+    if (!payList().length && !await bigAsk('ยังไม่ได้เลือกช่องทางชำระเงิน พิมพ์ต่อไหม?')) return;
   } else if (document.querySelector('input[name=rf]:checked').value !== 'paid') {
-    if (!confirm('มีใบเสร็จของบิลที่ยังไม่ชำระ ซึ่งมีลายเซ็นแล้ว\nต้องเก็บไว้กับสตาฟ และยื่นให้หลังรับเงินเท่านั้น\n\nพิมพ์ต่อไหม?')) return;
+    if (!await bigAsk('มีใบเสร็จของบิลที่ยังไม่ชำระ ซึ่งมีลายเซ็นแล้ว\nต้องเก็บไว้กับสตาฟ และยื่นให้หลังรับเงินเท่านั้น\n\nพิมพ์ต่อไหม?')) return;
   }
   window.print();
 };

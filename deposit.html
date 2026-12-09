@@ -7,6 +7,7 @@
 <!-- ===== เริ่ม: ส่วนโหลดสคริปต์ (ลำดับเดียวกับ pay.html) ===== -->
 <script src="theme.js"></script>
 <script src="thai-date.js"></script>
+<script src="dialog.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -87,7 +88,7 @@
 
   async function init() {
     const { data: { session } } = await sb.auth.getSession();
-    if (!session) { alert('กรุณาเข้าสู่ระบบก่อน'); location.href = 'index.html'; return; }
+    if (!session) { await bigTell('กรุณาเข้าสู่ระบบก่อน'); location.href = 'index.html'; return; }
 
     const [t, a] = await Promise.all([sb.rpc('is_treasurer'), sb.rpc('is_admin')]);
     isAdmin = a.data === true;
@@ -107,7 +108,7 @@
 
   async function loadList() {
     const { data, error } = await sb.rpc('undeposited_cash');
-    if (error) { alert('โหลดรายการไม่สำเร็จ: ' + error.message); return; }
+    if (error) { await bigTell('โหลดรายการไม่สำเร็จ: ' + error.message); return; }
     list = data || [];
     el('dpList').innerHTML = list.length ? list.map((h, i) => `
       <tr>
@@ -170,10 +171,10 @@
     const pIds = rows.filter(r => r.kind === 'self').flatMap(r => (r.ref_ids || []).map(Number));
     const amount = Number(el('dpAmount').value);
     const note = el('dpNote').value.trim();
-    if (!rows.length) return alert('กรุณาเลือกรายการเงินสดที่นำฝาก');
-    if (!slipBlob) return alert('กรุณาแนบรูปสลิป');
-    if (Math.abs(amount - selSum) > 0.004 && !note) return alert('ยอดฝากไม่ตรงกับยอดที่เลือก กรุณาระบุหมายเหตุ');
-    if (!confirm(`ยืนยันบันทึกการฝากเงิน ${money(amount)} บาท (${rows.length} รายการ)?`)) return;
+    if (!rows.length) return await bigTell('กรุณาเลือกรายการเงินสดที่นำฝาก');
+    if (!slipBlob) return await bigTell('กรุณาแนบรูปสลิป');
+    if (Math.abs(amount - selSum) > 0.004 && !note) return await bigTell('ยอดฝากไม่ตรงกับยอดที่เลือก กรุณาระบุหมายเหตุ');
+    if (!await bigAsk(`ยืนยันบันทึกการฝากเงิน ${money(amount)} บาท (${rows.length} รายการ)?`)) return;
 
     const btn = el('dpSave');
     btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
@@ -197,12 +198,12 @@
 
       localStorage.setItem('dp_bank', el('dpBank').value.trim());
       localStorage.setItem('dp_acct', el('dpAcct').value.trim());
-      alert('บันทึกการฝากเงินเรียบร้อย');
+      await bigTell('บันทึกการฝากเงินเรียบร้อย');
       el('dpNote').value = ''; el('dpSlip').value = ''; slipBlob = null;
       el('dpPreview').style.display = 'none';
       await Promise.all([loadList(), loadHistory()]);
     } catch (err) {
-      alert('บันทึกไม่สำเร็จ: ' + (err.message || err));
+      await bigTell('บันทึกไม่สำเร็จ: ' + (err.message || err));
     } finally {
       btn.disabled = false; btn.textContent = 'บันทึกการฝากเงิน';
     }
@@ -212,7 +213,7 @@
     const { data, error } = await sb.from('bank_deposits')
       .select('id, deposit_date, amount, expected_amount, handover_ids, payment_ids, bank_name, slip_path, note, status, void_reason, created_name')
       .order('deposit_date', { ascending: false }).order('id', { ascending: false }).limit(50);
-    if (error) { alert('โหลดประวัติไม่สำเร็จ: ' + error.message); return; }
+    if (error) { await bigTell('โหลดประวัติไม่สำเร็จ: ' + error.message); return; }
     el('dpHist').innerHTML = (data || []).map(d => {
       const nH = (d.handover_ids || []).length, nP = (d.payment_ids || []).length;
       const parts = [];
@@ -240,7 +241,7 @@
     const slip = e.target.dataset.slip, vid = e.target.dataset.void;
     if (slip) {
       const { data, error } = await sb.storage.from('deposit-slips').createSignedUrl(slip, 300);
-      if (error) return alert('เปิดสลิปไม่ได้: ' + error.message);
+      if (error) return await bigTell('เปิดสลิปไม่ได้: ' + error.message);
       el('dpOverlayImg').src = data.signedUrl;
       el('dpOverlay').style.display = 'flex';
     }
@@ -248,7 +249,7 @@
       const reason = prompt('เหตุผลที่ยกเลิกรายการฝากนี้');
       if (!reason) return;
       const { error } = await sb.rpc('void_bank_deposit', { p_id: Number(vid), p_reason: reason });
-      if (error) return alert('ยกเลิกไม่สำเร็จ: ' + error.message);
+      if (error) return await bigTell('ยกเลิกไม่สำเร็จ: ' + error.message);
       await Promise.all([loadList(), loadHistory()]);
     }
   });

@@ -198,8 +198,27 @@ body.kb #aiHint{font-size:14px}
 #bigAsk .baMsg{font-size:20px;line-height:1.5;opacity:.85;margin-bottom:16px}
 #bigAsk .btn{display:block;width:100%;margin:12px 0 0;padding:18px;font-size:22px;font-weight:700;border-radius:16px}
 #bigAsk .baGo{background:transparent;color:#dc2626;border:2px solid #fca5a5}
+/* ===== ปุ่มล่างอยู่บรรทัดเดียว ===== */
+.rActions>.btn{white-space:nowrap;font-size:clamp(19px,5.6vw,22px);padding:14px 10px}
+#mcBox:not([open])>summary{flex-direction:column;gap:2px;padding:4px 12px;font-size:13px;line-height:1.2;min-width:76px}
+#mcBox>summary .mcI{font-size:24px;line-height:1}
+#mcBox[open]>summary{justify-content:flex-start;gap:8px}
+#mcBox[open]>summary::after{margin-left:auto}
+body.kb #mcBox:not([open])>summary{padding:2px 10px}
+
+/* ===== หน้ายืนยัน ตัวใหญ่ ===== */
+.cName{font-size:20px}
+.cPhotoArea{min-height:90px}
+#scrConfirm #cBig{font-size:clamp(76px,26vw,112px);letter-spacing:.06em;margin:0 0 12px}
+#scrConfirm #cBig.long{font-size:clamp(54px,17vw,80px)}
+.cRow>div{padding:10px 8px}
+.cRow span{font-size:18px;font-weight:600;opacity:.75}
+.cRow b{font-size:clamp(36px,11vw,46px);line-height:1.1}
+.cRow small{font-size:20px}
+#scrConfirm #cType{font-size:17px}
 </style>
 <script src="thai-date.js"></script>
+<script src="dialog.js"></script>
 </head>
 <body>
 <div id="camBox" style="display:none;position:fixed;inset:0;background:#000;z-index:9999;flex-direction:column">
@@ -819,8 +838,8 @@ document.getElementById('camShot').onclick = async () => {
   const q = photoQuality(crop);
   console.log('photo quality', q);
   if (q.problems.length &&
-      confirm('รูปนี้อาจทำให้ AI อ่านพลาด:\n- ' + q.problems.join('\n- ') +
-              '\n\nกด OK เพื่อถ่ายใหม่ หรือ Cancel เพื่อใช้รูปนี้')) return;   // กล้องยังเปิดอยู่
+      await bigAsk('รูปนี้อาจทำให้ AI อ่านพลาด\n- ' + q.problems.join('\n- '),
+                   { ok: '📷 ถ่ายใหม่', cancel: 'ใช้รูปนี้', icon: '📷' })) return;   // กล้องยังเปิดอยู่
 
   autoContrast(crop);
   const toBlob = (c, qq) => new Promise(res => c.toBlob(res, 'image/jpeg', qq));
@@ -916,7 +935,7 @@ $('#btnSave').addEventListener('click', async () => {
       show('scrList'); renderList();
       toast('✓ บันทึกแล้ว จดครบทุกบ้านในรอบนี้ 🎉');
     }
-  } catch (e) { alert('บันทึกไม่สำเร็จ: ' + e.message); }
+  } catch (e) { await bigTell('บันทึกไม่สำเร็จ: ' + e.message); }
   finally { b.disabled = false; }
 });
 
@@ -1031,14 +1050,14 @@ $('#list').addEventListener('click', e => {
 });
 $('#qList').addEventListener('click', async e => {
   const d = e.target.closest('[data-del]'); if (!d) return;
-  if (!confirm('ลบรายการนี้? ข้อมูลที่ยังไม่ได้ส่งจะหายไปถาวร')) return;
+  if (!await bigAsk('ลบรายการนี้? ข้อมูลที่ยังไม่ได้ส่งจะหายไปถาวร')) return;
   await DB.del(d.dataset.del); await refreshQueue(); renderList();
 });
 document.getElementById('qList').addEventListener('click', async function (e) {
   var b = e.target.closest('[data-ok]'); if (!b) return;
   var it = (await DB.all()).find(function (x) { return x.id === b.dataset.ok; });
   if (!it) return;
-  if (!confirm((it.error || '') + '\n\nตรวจดูมิเตอร์แล้วและเลขถูกต้องจริง กด "ตกลง" เพื่อส่งอีกครั้ง\nถ้ามิเตอร์ถูกเปลี่ยนใหม่ ให้กด "ยกเลิก" แล้วแจ้งแอดมิน')) return;
+  if (!await bigAsk((it.error || '') + '\n\nตรวจดูมิเตอร์แล้วและเลขถูกต้องจริง กด "ตกลง" เพื่อส่งอีกครั้ง\nถ้ามิเตอร์ถูกเปลี่ยนใหม่ ให้กด "ยกเลิก" แล้วแจ้งแอดมิน')) return;
   it.confirmedUnusual = true; it.needConfirm = false; it.error = null;
   await DB.put(it); await refreshQueue(); renderList();
   syncNow(true);
@@ -1053,7 +1072,7 @@ $('#btnReload').addEventListener('click', loadData);
 $('#btnQueue').addEventListener('click', () => { renderQueue(); show('scrQueue'); });
 $('#btnSync').addEventListener('click', () => syncNow(true));
 $('#btnLogout').addEventListener('click', async () => {
-  if (S.queue.length && !confirm(`ยังมี ${S.queue.length} รายการที่ยังไม่ได้ส่ง (ข้อมูลยังอยู่ในเครื่อง) ต้องการออกจากระบบไหม?`)) return;
+  if (S.queue.length && !await bigAsk(`ยังมี ${S.queue.length} รายการที่ยังไม่ได้ส่ง (ข้อมูลยังอยู่ในเครื่อง) ต้องการออกจากระบบไหม?`)) return;
   try { await sb.auth.signOut(); } catch {}
   show('scrLogin');
 });
@@ -1090,13 +1109,13 @@ async function start() {
   if (data.session) start(); else show('scrLogin');
 })();
 $('#btnPw').addEventListener('click', async () => {
-  if (!navigator.onLine) return alert('ต้องต่ออินเทอร์เน็ตก่อนเปลี่ยนรหัสผ่าน');
-  const p1 = prompt('ตั้งรหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)'); if (p1 === null) return;
-  if (p1.length < 6) return alert('รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร');
-  const p2 = prompt('พิมพ์รหัสผ่านใหม่อีกครั้ง'); if (p2 === null) return;
-  if (p1 !== p2) return alert('รหัสผ่าน 2 ครั้งไม่ตรงกัน');
+  if (!navigator.onLine) return await bigTell('ต้องต่ออินเทอร์เน็ตก่อนเปลี่ยนรหัสผ่าน');
+  const p1 = await bigText('ตั้งรหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)'); if (p1 === null) return;
+  if (p1.length < 6) return await bigTell('รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร');
+  const p2 = await bigText('พิมพ์รหัสผ่านใหม่อีกครั้ง'); if (p2 === null) return;
+  if (p1 !== p2) return await bigTell('รหัสผ่าน 2 ครั้งไม่ตรงกัน');
   const { error } = await sb.auth.updateUser({ password: p1 });
-  alert(error ? 'เปลี่ยนไม่สำเร็จ: ' + error.message : '✅ เปลี่ยนรหัสผ่านแล้ว ครั้งหน้าใช้รหัสใหม่');
+  await bigTell(error ? 'เปลี่ยนไม่สำเร็จ: ' + error.message : '✅ เปลี่ยนรหัสผ่านแล้ว ครั้งหน้าใช้รหัสใหม่');
 });
 </script>
 <script>
@@ -1216,9 +1235,9 @@ $('#btnPw').addEventListener('click', async () => {
     if (S.cur === h) draw();
   };
 
-  el('mcBanner').addEventListener('click', function (e) {
+  el('mcBanner').addEventListener('click', async function (e) {
     var b = e.target.closest('[data-mcdel]'); if (!b) return;
-    if (!confirm('ลบการเปลี่ยนมิเตอร์ที่ยังไม่ได้ส่งรายการนี้?')) return;
+    if (!await bigAsk('ลบการเปลี่ยนมิเตอร์ที่ยังไม่ได้ส่งรายการนี้?')) return;
     setQ(getQ().filter(function (m) { return m.lid !== b.dataset.mcdel; }));
     showMcBanner();
   });
@@ -1325,6 +1344,12 @@ $('#btnPw').addEventListener('click', async () => {
 
   // ชื่อปุ่ม
   el('btnNext').textContent = 'ตรวจสอบตัวเลข ›';
+    var mcSum = mcBox && mcBox.querySelector('summary');
+  if (mcSum) mcSum.innerHTML = '<span class="mcI">🔄</span><span>เปลี่ยนมิเตอร์</span>';
+  var cBig = el('cBig');
+  new MutationObserver(function () {
+    cBig.classList.toggle('long', cBig.textContent.trim().length > 4);
+  }).observe(cBig, { childList: true, characterData: true, subtree: true });
   var fixBtn = sC.querySelector('.cActions .sec');
   if (fixBtn) fixBtn.textContent = '✗ แก้ไข';
 
@@ -1363,26 +1388,6 @@ $('#btnPw').addEventListener('click', async () => {
   // แป้นตัวเลขขึ้นเฉพาะตอนผู้จดแตะช่องกรอกเอง (ไม่ให้โค้ดอื่นสั่งเปิดแป้น)
   inp.focus = function () {};
   el('photo').addEventListener('change', function () { inp.blur(); });
-
-  // กล่องเตือนขนาดใหญ่
-  window.bigConfirm = function (title, msg, okText, stayText) {
-    return new Promise(function (resolve) {
-      var d = document.createElement('div'); d.id = 'bigAsk';
-      d.innerHTML = '<div class="card baBox" role="alertdialog" aria-modal="true">'
-        + '<div class="baIcon">⚠️</div><div class="baTitle"></div><div class="baMsg"></div>'
-        + '<button type="button" class="btn baStay"></button>'
-        + '<button type="button" class="btn baGo"></button></div>';
-      d.querySelector('.baTitle').textContent = title;
-      d.querySelector('.baMsg').textContent = msg || '';
-      d.querySelector('.baStay').textContent = stayText;
-      d.querySelector('.baGo').textContent = okText;
-      function done(v) { d.remove(); resolve(v); }
-      d.querySelector('.baStay').onclick = function () { done(false); };
-      d.querySelector('.baGo').onclick = function () { done(true); };
-      d.addEventListener('click', function (e) { if (e.target === d) done(false); });
-      document.body.appendChild(d);
-    });
-  };
 
   // ปุ่มกลับ: ถ้าถ่ายรูปหรือกรอกเลขไว้แล้ว ให้ถามก่อน
   var back = sR.querySelector('.rBack'), skipAsk = false;

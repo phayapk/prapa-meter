@@ -1,5 +1,5 @@
-const CACHE = 'meter-v2';
-const FILES = ['./', './index.html', './common.js', './theme.js', './thai-date.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'];
+const CACHE = 'meter-v3';
+const FILES = ['./', './index.html', './common.js', './theme.js', './thai-date.js', './dialog.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => c.add(f).catch(() => {})))));

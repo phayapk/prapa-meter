@@ -21,6 +21,7 @@
 </style>
 <script src="theme.js"></script>
 <script src="thai-date.js"></script>
+<script src="dialog.js"></script>
 <style id="themeGold">
 :root{--g-bg:#f7f1e6;--g-card:#fffdf8;--g-ink:#2d2115;--g-mut:#7b6a52;--g-line:#e7dac2;--g-th:#f3e8d3;--g-pri:#8a5a19;--g-gold:#c9a227;--g-ok:#4d7c3a;--g-bad:#b4412f;--g-inp:#fff;--g-h1:#4a2f14;--g-h2:#8a5a19;--g-soft:rgba(201,162,39,.12)}
 [data-theme=dark]{color-scheme:dark;--g-bg:#15110c;--g-card:#211a12;--g-ink:#f1e6d2;--g-mut:#b5a386;--g-line:#3a2e20;--g-th:#2a2117;--g-pri:#c9973a;--g-gold:#e0bd5a;--g-ok:#6ea85a;--g-bad:#e06a55;--g-inp:#1a140e;--g-h1:#0f0b07;--g-h2:#3b2814;--g-soft:rgba(224,189,90,.10)}
@@ -682,7 +683,7 @@ async function saveHouse() {
 async function toggleHouse(id) {
   const h = S.houses.find(x => String(x.id) === String(id));
   const to = h.active === false;
-  if (!confirm(`${to ? 'เปิดใช้งาน' : 'ระงับ'}บ้าน "${h.owner_name}" ?\n(บ้านที่ระงับจะไม่แสดงในหน้าจดมิเตอร์)`)) return;
+  if (!await bigAsk(`${to ? 'เปิดใช้งาน' : 'ระงับ'}บ้าน "${h.owner_name}" ?\n(บ้านที่ระงับจะไม่แสดงในหน้าจดมิเตอร์)`)) return;
   const { data, error } = await sb.from('households').update({ active: to }).eq('id', id).select();
   if (error || !data.length) return toast('เปลี่ยนสถานะไม่สำเร็จ' + (error ? ': ' + error.message : ''), false);
   toast(to ? 'เปิดใช้งานแล้ว' : 'ระงับแล้ว');
@@ -719,7 +720,7 @@ async function saveReading() {
   };
   var res = await upd(false);
   if (res.error && res.error.code === 'WTU01') {
-    if (!confirm(res.error.message + '\n\nตรวจสอบแล้วว่าเลขถูกต้อง กด "ตกลง" เพื่อบันทึก')) return;
+    if (!await bigAsk(res.error.message + '\n\nตรวจสอบแล้วว่าเลขถูกต้อง กด "ตกลง" เพื่อบันทึก')) return;
     res = await upd(true);
   }
   if (res.error || !res.data || !res.data.length)
@@ -730,7 +731,7 @@ async function saveReading() {
 }
 
 async function delReading(id) {
-  if (!confirm('ลบผลการจดนี้? (สตาฟจะต้องจดบ้านนี้ใหม่ และบิลของรายการนี้จะถูกลบด้วย)')) return;
+  if (!await bigAsk('ลบผลการจดนี้? (สตาฟจะต้องจดบ้านนี้ใหม่ และบิลของรายการนี้จะถูกลบด้วย)')) return;
   const { error } = await sb.from('readings').delete().eq('id', id);
   if (error) {
     console.error('delete reading', error);
@@ -823,7 +824,7 @@ function renderStaff() {
 
 async function resetPw(id) {
   const u = S.staff.find(x => String(x.id) === String(id)) || {};
-  const p = prompt('ตั้งรหัสผ่านใหม่ให้ ' + (u.full_name || '') + ' (' + showUser(u.email) + ')\nอย่างน้อย 6 ตัวอักษร');
+  const p = await bigText('ตั้งรหัสผ่านใหม่ให้ ' + (u.full_name || '') + ' (' + showUser(u.email) + ')\nอย่างน้อย 6 ตัวอักษร');
   if (p === null) return;
   if (p.length < 6) return toast('รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร', false);
   const { error } = await sb.functions.invoke('create-staff', { body: { email: u.email, password: p } });
@@ -887,7 +888,7 @@ async function updStaff(id, patch) {
 async function delStaff(id) {
   const u = S.staff.find(x => String(x.id) === String(id)) || {};
   const who = (u.full_name || '-') + ' (' + (u.email || '') + ')';
-  const ans = prompt(
+  const ans = await bigText(
     'ยืนยันการลบผู้ใช้\n\n' + who +
     '\nสิทธิ์: ' + (u.role === 'admin' ? 'แอดมิน' : 'สตาฟ') +
     '\n\nพิมพ์คำว่า  ลบ  แล้วกด OK เพื่อยืนยัน'
@@ -997,7 +998,7 @@ init();
 
   el('mcRows').addEventListener('click', async function (ev) {
     var b = ev.target.closest('[data-mcadel]'); if (!b) return;
-    if (!confirm('ลบการเปลี่ยนมิเตอร์รายการนี้?\nถ้าถูกใช้คิดค่าน้ำแล้ว ระบบจะคำนวณบิลงวดนั้นใหม่ (ทำได้เฉพาะบิลที่ยังไม่ชำระ)')) return;
+    if (!await bigAsk('ลบการเปลี่ยนมิเตอร์รายการนี้?\nถ้าถูกใช้คิดค่าน้ำแล้ว ระบบจะคำนวณบิลงวดนั้นใหม่ (ทำได้เฉพาะบิลที่ยังไม่ชำระ)')) return;
     var res = await sb.from('meter_changes').delete().eq('id', b.dataset.mcadel).select();
     if (res.error || !res.data || !res.data.length) return toast('ลบไม่สำเร็จ' + (res.error ? ': ' + res.error.message : ''), false);
     toast('ลบแล้ว'); loadMC(); if (window.reloadAll) reloadAll();
