@@ -48,6 +48,7 @@
       if (kind === 'text') {
         inp = document.createElement('input'); inp.className = 'bdInput';
         inp.value = o.value || ''; inp.placeholder = o.placeholder || '';
+                if (o.type) inp.type = o.type;
         box.appendChild(inp);
       }
       var okB = mk('button', 'bdBtn ' + (danger ? 'bdDanger' : 'bdOk'), o.ok || 'ตกลง'); okB.type = 'button';
