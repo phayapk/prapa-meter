@@ -78,14 +78,16 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
 body.fit{overflow:hidden;overscroll-behavior:none}
 body.fit #topbar .hnav{display:none}
 #scrRead:not(.hidden),#scrConfirm:not(.hidden){
-  position:fixed;top:var(--hdr);left:0;right:0;bottom:0;max-width:560px;margin:0 auto;
+  position:fixed;top:var(--fitTop,var(--hdr));height:var(--fitH,calc(100dvh - var(--hdr)));bottom:auto;
+  left:0;right:0;max-width:560px;margin:0 auto;
   display:flex;flex-direction:column;gap:10px;box-sizing:border-box;
   padding:10px 12px calc(12px + env(safe-area-inset-bottom));
   background:var(--bg);overflow:hidden;z-index:5}
 
 /* แถวข้อมูลบ้าน */
 .rTop{flex:none;display:flex;align-items:center;gap:10px;margin:0!important;padding:10px 12px!important}
-.rBack{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;font-size:22px;cursor:pointer}
+.rBack{flex:none;height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font-size:16px;font-weight:600;cursor:pointer;white-space:nowrap}
+.rBack:active{background:rgba(127,127,127,.15)}
 .rWho{flex:1;min-width:0}
 .rName{font-size:19px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rMeter{font-size:14px;opacity:.65;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -163,6 +165,15 @@ body.fit #topbar .hnav{display:none}
 #zoomView img{max-width:100%;max-height:100%;object-fit:contain;transition:transform .2s;cursor:zoom-in}
 #zoomView img.zin{transform:scale(2.5);cursor:zoom-out}
 #zoomView span{position:absolute;top:calc(12px + env(safe-area-inset-top));right:16px;color:#fff;font-size:30px;cursor:pointer}
+/* ตอนแป้นพิมพ์ขึ้น: ย่อส่วนอื่นให้ช่องกรอกเลขไม่ถูกบัง */
+body.kb #scrRead:not(.hidden){gap:6px;padding-bottom:6px}
+body.kb .rTop{padding:6px 10px!important}
+body.kb .rBack{height:38px}
+body.kb .photoArea{min-height:60px}
+body.kb .photoArea:has(#preview:not(.hidden))::before{content:none}
+body.kb .rActions>.btn{padding:12px}
+body.kb #mcBox>summary{padding:0 10px}
+
 </style>
 <script src="thai-date.js"></script>
 </head>
@@ -238,8 +249,8 @@ body.fit #topbar .hnav{display:none}
   <!-- ===== หน้าถ่ายรูป + กรอกเลข ===== -->
 <section id="scrRead" class="screen hidden">
   <div class="card rTop">
-    <button type="button" class="rBack" data-go="scrList" aria-label="กลับรายชื่อบ้าน">←</button>
-    <div class="rWho">
+    <button type="button" class="rBack" data-go="scrList" aria-label="กลับรายชื่อบ้าน">‹ กลับ</button>
+        <div class="rWho">
       <div id="rName" class="rName"></div>
       <div id="rInfo" class="rMeter"></div>
     </div>
@@ -474,7 +485,7 @@ async function loadData() {
   $('#progress').textContent = 'กำลังโหลด...';
   try {
     const hh = await fetchAll(() => sb.from('households')
-  .select('id,house_no,owner_name,meter_no,meter_digits,initial_reading,route_order')
+  .select('id,house_no,owner_name,meter_no,meter_digits,initial_reading,route_order,house_seq')
   .order('route_order', { ascending: true, nullsFirst: false })
   .order('owner_name').order('id'));
     const from = shiftMonth(S.month, -13) + '-01';
@@ -521,12 +532,16 @@ function renderList() {
     const st = statusOf(h); if (st !== 'todo') nDone++;
     if (S.filter === 'todo' && st !== 'todo') return;
     if (S.filter === 'done' && st === 'todo') return;
-    if (q && !`${h.owner_name} ${h.house_no || ''} ${h.meter_no || ''}`.toLowerCase().includes(q)) return;
+    if (q) {
+      var hay = (h.owner_name + ' ' + (h.house_no || '') + ' ' + (h.meter_no || '')).toLowerCase();
+      var hit = /^\d{1,3}$/.test(q) ? (String(h.house_seq) === q || String(h.house_no || '') === q) : hay.includes(q);
+      if (!hit) return;
+    }
     const m = S.map[h.id] || {};
     const tag = st === 'done' ? `<span class="tag ok">✓ ${esc(m.done)}</span>`
               : st === 'pend' ? '<span class="tag pend">⏳ รอส่ง</span>' : '';
 rows.push(`<div class="item ${st}" data-id="${esc(h.id)}">
-  <div class="ord">${esc(h.route_order ?? '–')}</div>
+  <div class="ord">${esc(h.house_seq ?? h.route_order ?? '–')}</div>
   <div class="info"><div class="nm">${esc(h.owner_name)}</div>
   <div class="mut small">บ้าน ${esc(h.house_no || 'ยังไม่ระบุ')} · หมายเลขมิเตอร์ ${esc(h.meter_no || '-')}</div></div>${tag}</div>`);
   });
@@ -546,7 +561,7 @@ function openReading(id) {
   if (S.photoUrl) URL.revokeObjectURL(S.photoUrl); S.photoUrl = null;
   const m = S.map[h.id] || {};
   $('#rName').textContent = h.owner_name;
-document.getElementById('rInfo').textContent = 'มิเตอร์ ' + (h.meter_no || '-');
+  document.getElementById('rInfo').textContent = 'ลำดับ ' + (h.house_seq ?? '-') + ' · มิเตอร์ ' + (h.meter_no || '-');
 document.getElementById('rPrev').textContent = fmt(m.prev, h.meter_digits);
   $('#reading').value = ''; $('#reading').maxLength = h.meter_digits || 4;
   $('#resetType').value = ''; $('#readErr').textContent = '';
@@ -1254,27 +1269,37 @@ $('#btnPw').addEventListener('click', async () => {
   function el(id) { return document.getElementById(id); }
   var bar = el('topbar'), sR = el('scrRead'), sC = el('scrConfirm');
   var inp = el('reading'), live = el('liveUnits'), mcBox = el('mcBox');
+  var vv = window.visualViewport, maxH = 0;
 
-  // ความสูงแถบบน เพื่อให้หน้าจดพอดีจอ
-  function setHdr() {
-    var h = bar && !bar.classList.contains('hidden') ? bar.offsetHeight : 0;
-    document.documentElement.style.setProperty('--hdr', h + 'px');
+  // วัดพื้นที่ที่มองเห็นจริง (หักแป้นพิมพ์ออก) แล้วให้หน้าจดพอดีพื้นที่นั้น
+  function setFit() {
+    var hdr = bar && !bar.classList.contains('hidden') ? bar.offsetHeight : 0;
+    var h = vv ? vv.height : window.innerHeight;
+    var off = vv ? vv.offsetTop : 0;
+    maxH = Math.max(maxH, h);
+    var top = Math.max(hdr, off);
+    var st = document.documentElement.style;
+    st.setProperty('--hdr', hdr + 'px');
+    st.setProperty('--fitTop', top + 'px');
+    st.setProperty('--fitH', Math.max(200, off + h - top) + 'px');
+    document.body.classList.toggle('kb', h < maxH - 120);
   }
-  if (bar && window.ResizeObserver) new ResizeObserver(setHdr).observe(bar);
-  window.addEventListener('resize', setHdr);
+  if (bar && window.ResizeObserver) new ResizeObserver(setFit).observe(bar);
+  window.addEventListener('resize', setFit);
+  if (vv) { vv.addEventListener('resize', setFit); vv.addEventListener('scroll', setFit); }
+  window.addEventListener('orientationchange', function () { maxH = 0; setTimeout(setFit, 400); });
 
-  // อยู่หน้าจดหรือหน้ายืนยัน = ล็อกไม่ให้เลื่อน
   function syncFit() {
     var on = !sR.classList.contains('hidden') || !sC.classList.contains('hidden');
     document.body.classList.toggle('fit', on);
-    setHdr();
+    setFit();
   }
   [sR, sC].forEach(function (s) {
     new MutationObserver(syncFit).observe(s, { attributes: true, attributeFilter: ['class'] });
   });
   syncFit();
 
-  // แสดงหน่วยที่ใช้ระหว่างพิมพ์
+  // หน่วยที่ใช้ระหว่างพิมพ์
   function calc() {
     var h = S.cur; if (!h || !live) return;
     var raw = inp.value.trim();
@@ -1285,17 +1310,17 @@ $('#btnPw').addEventListener('click', async () => {
     var mc = window.pendingMC ? pendingMC(h.id) : null, u;
     if (mc) u = (mc.old_final - prev) + (curr - mc.new_start);
     else if (curr >= prev) u = curr - prev;
-    else if (raw.length < digits) return;          // ยังพิมพ์ไม่ครบ
-    else u = max - prev + curr;                      // มิเตอร์วนรอบ
-    live.textContent = 'ใช้น้ำ ≈ ' + u + ' หน่วย';
+    else if (raw.length < digits) return;
+    else u = max - prev + curr;
+    live.textContent = 'ใช้น้ำ ' + u + ' หน่วย';
     if (u > 500 || u < 0) live.style.color = '#dc2626';
   }
   inp.addEventListener('input', calc);
   inp.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); el('btnNext').click(); }
   });
+  inp.addEventListener('focus', function () { setTimeout(setFit, 350); });
 
-  // เปิดบ้านใหม่: ตั้งตัวอย่าง 0000 ตามจำนวนหลัก
   new MutationObserver(function () {
     if (S.cur) inp.placeholder = '0'.repeat(S.cur.meter_digits || 4);
     calc();
@@ -1306,6 +1331,14 @@ $('#btnPw').addEventListener('click', async () => {
   new MutationObserver(function () {
     if (!pv.classList.contains('hidden') && !inp.value) setTimeout(function () { inp.focus(); }, 300);
   }).observe(pv, { attributes: true, attributeFilter: ['class'] });
+
+  // ปุ่มกลับ: ถ้าถ่ายรูปหรือกรอกเลขไว้แล้ว ให้ถามก่อน
+  var back = sR.querySelector('.rBack');
+  if (back) back.addEventListener('click', function (e) {
+    if ((inp.value.trim() || S.photo) && !confirm('ยังไม่ได้บันทึกบ้านนี้\nออกจากหน้านี้เลยไหม?')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+    }
+  }, true);
 
   // แตะรูป = ดูเต็มจอ / แตะอีกครั้ง = ซูมตรงจุดนั้น
   function zoom(src) {

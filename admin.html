@@ -167,7 +167,7 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
       <div class="card-t">
         <table>
           <thead><tr>
-            <th>บ้านเลขที่</th><th>ชื่อเจ้าของ</th><th id="thMeterNo">หมายเลขมิเตอร์</th>
+            <th style="text-align:center">ลำดับ</th><th>บ้านเลขที่</th><th>ชื่อเจ้าของ</th><th id="thMeterNo">หมายเลขมิเตอร์</th>
             <th>เลขตั้งต้น</th><th>จดล่าสุด</th><th>สถานะ</th><th style="text-align:center">จัดการ</th>
           </tr></thead>
           <tbody id="houseBody"></tbody>
@@ -369,11 +369,8 @@ const byText = v => !v ? '-' : (/^[0-9a-f-]{36}$/i.test(String(v)) ? 'ID ' + Str
 const thTime = v => v ? thDT(v) : '-';
 
 function sortByHouse(a, b) {
-  const x = a.house_no, y = b.house_no;
-  if (!x && !y) return String(a.owner_name ?? '').localeCompare(String(b.owner_name ?? ''), 'th');
-  if (!x) return 1;
-  if (!y) return -1;
-  return String(x).localeCompare(String(y), 'th', { numeric: true });
+  return (a.house_seq ?? 1e9) - (b.house_seq ?? 1e9)
+      || String(a.owner_name ?? '').localeCompare(String(b.owner_name ?? ''), 'th');
 }
 
 function toast(msg, ok = true) {
@@ -573,35 +570,47 @@ function renderDash() {
 }
 
 function renderHouses() {
-  const q = $('houseSearch').value.trim().toLowerCase();
-  const f = $('houseFilter').value, mc = S.meterNoCol;
-  $('thMeterNo').style.display = mc ? '' : 'none';
+  var g = function (id) { return document.getElementById(id); };
+  var q = g('houseSearch').value.trim().toLowerCase();
+  var f = g('houseFilter').value, mc = S.meterNoCol;
+  g('thMeterNo').style.display = mc ? '' : 'none';
 
-  const list = S.houses
-    .filter(h => f === 'all' || (f === 'active' && h.active !== false) || (f === 'inactive' && h.active === false) || (f === 'noHouseNo' && !h.house_no))
-    .filter(h => !q || [h.house_no, h.owner_name, mc ? h[mc] : ''].some(v => String(v ?? '').toLowerCase().includes(q)))
+  var list = S.houses
+    .filter(function (h) {
+      return f === 'all' || (f === 'active' && h.active !== false) ||
+             (f === 'inactive' && h.active === false) || (f === 'noHouseNo' && !h.house_no);
+    })
+    .filter(function (h) {
+      if (!q) return true;
+      if (/^\d{1,3}$/.test(q)) return String(h.house_seq) === q || String(h.house_no ?? '') === q;
+      return [h.house_no, h.owner_name, mc ? h[mc] : ''].some(function (v) {
+        return String(v ?? '').toLowerCase().includes(q);
+      });
+    })
     .sort(sortByHouse);
 
-  $('houseCount').textContent = `แสดง ${list.length} จาก ${S.houses.length} หลัง`;
-  $('houseBody').innerHTML = list.map(h => {
-    const l = (S.byHouse.get(String(h.id)) || []).slice(-1)[0];
-    const on = h.active !== false;
-    return `<tr class="hover:bg-gray-50">
-      <td>${houseNoHtml(h)}</td>
-      <td class="font-medium">${esc(h.owner_name)}</td>
-      ${mc ? `<td>${esc(h[mc] ?? '-')}</td>` : ''}
-      <td>${mfmt(h.initial_reading)}</td>
-      <td>${l ? `${mfmt(rVal(l))} <span class="text-xs text-gray-400">(${rPer(l)})</span>` : '-'}</td>
-      <td><button onclick="toggleHouse('${h.id}')" class="px-2 py-1 text-xs rounded-full ${on ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">${on ? 'ใช้งาน' : 'ระงับ'}</button></td>
-      <td style="text-align:center"><button onclick="openHouse('${h.id}')" class="text-blue-600 hover:underline">แก้ไข</button></td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="7" class="text-center text-gray-400">ไม่พบข้อมูล</td></tr>';
+  g('houseCount').textContent = 'แสดง ' + list.length + ' จาก ' + S.houses.length + ' หลัง';
+  g('houseBody').innerHTML = list.map(function (h) {
+    var l = (S.byHouse.get(String(h.id)) || []).slice(-1)[0];
+    var on = h.active !== false;
+    return '<tr class="hover:bg-gray-50">'
+      + '<td style="text-align:center;font-weight:600">' + (h.house_seq ?? '-') + '</td>'
+      + '<td>' + houseNoHtml(h) + '</td>'
+      + '<td class="font-medium">' + esc(h.owner_name) + '</td>'
+      + (mc ? '<td>' + esc(h[mc] ?? '-') + '</td>' : '')
+      + '<td>' + mfmt(h.initial_reading) + '</td>'
+      + '<td>' + (l ? mfmt(rVal(l)) + ' <span class="text-xs text-gray-400">(' + rPer(l) + ')</span>' : '-') + '</td>'
+      + '<td><button onclick="toggleHouse(\'' + h.id + '\')" class="px-2 py-1 text-xs rounded-full '
+      + (on ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700') + '">' + (on ? 'ใช้งาน' : 'ระงับ') + '</button></td>'
+      + '<td style="text-align:center"><button onclick="openHouse(\'' + h.id + '\')" class="text-blue-600 hover:underline">แก้ไข</button></td>'
+      + '</tr>';
+  }).join('') || '<tr><td colspan="8" class="text-center text-gray-400">ไม่พบข้อมูล</td></tr>';
 }
 
 function readingRowsFiltered() {
   const q = $('readSearch').value.trim().toLowerCase();
   return S.rows.filter(r => r.cur)
-    .filter(r => !q || [r.h.house_no, r.h.owner_name].some(v => String(v ?? '').toLowerCase().includes(q)))
+    .filter(r => !q || (/^\d{1,3}$/.test(q) ? (String(r.h.house_seq) === q || String(r.h.house_no ?? '') === q) : [r.h.house_no, r.h.owner_name].some(v => String(v ?? '').toLowerCase().includes(q))))
     .sort((a, b) => sortByHouse(a.h, b.h));
 }
 

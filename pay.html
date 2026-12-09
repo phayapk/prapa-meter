@@ -86,22 +86,31 @@ $('#reload').onclick = () => { tab(TAB); refreshCashBadge(); };
 async function loadUnpaid() {
   if (!navigator.onLine) return toast('ไม่มีอินเทอร์เน็ต หน้ารับเงินต้องออนไลน์', false);
   const { data, error } = await sb.from('bills')
-    .select('id,bill_no,period,units,amount,households(house_no,owner_name,meter_no)')
+    .select('id,bill_no,period,units,amount,households(house_no,owner_name,meter_no,house_seq)')
     .eq('status', 'unpaid').order('bill_no');
   if (error) return toast('โหลดไม่สำเร็จ: ' + error.message, false);
   UNPAID = data || []; $('#cU').textContent = UNPAID.length ? '(' + UNPAID.length + ')' : ''; renderUnpaid();
 }
 function renderUnpaid() {
-  const k = $('#q').value.trim().toLowerCase();
-  const L = UNPAID.filter(b => { const h = b.households || {};
-    return !k || [h.house_no, h.owner_name, b.bill_no, h.meter_no].some(x => String(x || '').toLowerCase().includes(k)); });
-  $('#list').innerHTML = L.length ? L.map(b => { const h = b.households || {};
-    return `<div class="card item"><div class="top"><div>
-        <div class="nm">${esc(h.owner_name || '-')}</div>
-        <div class="muted">บ้านเลขที่ ${esc(h.house_no || '-')} · หมายเลขมิเตอร์ ${esc(h.meter_no || '-')}</div>
-        <div class="muted small">${esc(b.bill_no)} · ${thMonth(b.period)} · ใช้น้ำ ${b.units} หน่วย</div></div>
-        <div class="amt">${money(b.amount)} <small style="font-size:14px">บาท</small></div></div>
-      <div class="btn-row"><button class="btn ok" data-pay="${b.id}">💵 รับเงินสด</button><button class="btn" data-qr="${b.id}">📲 โอน / QR</button></div></div>`;
+  var k = document.getElementById('q').value.trim().toLowerCase();
+  var L = UNPAID.filter(function (b) {
+    var h = b.households || {};
+    if (!k) return true;
+    if (/^\d{1,3}$/.test(k)) return String(h.house_seq) === k || String(h.house_no || '') === k;
+    return [h.house_no, h.owner_name, b.bill_no, h.meter_no].some(function (x) {
+      return String(x || '').toLowerCase().includes(k);
+    });
+  });
+  document.getElementById('list').innerHTML = L.length ? L.map(function (b) {
+    var h = b.households || {};
+    return '<div class="card item"><div class="top"><div>'
+      + '<div class="nm">' + esc(h.owner_name || '-') + '</div>'
+      + '<div class="muted">ลำดับ ' + esc(String(h.house_seq ?? '-')) + ' · บ้านเลขที่ ' + esc(h.house_no || '-')
+      + ' · หมายเลขมิเตอร์ ' + esc(h.meter_no || '-') + '</div>'
+      + '<div class="muted small">' + esc(b.bill_no) + ' · ' + thMonth(b.period) + ' · ใช้น้ำ ' + b.units + ' หน่วย</div></div>'
+      + '<div class="amt">' + money(b.amount) + ' <small style="font-size:14px">บาท</small></div></div>'
+      + '<div class="btn-row"><button class="btn ok" data-pay="' + b.id + '">💵 รับเงินสด</button>'
+      + '<button class="btn" data-qr="' + b.id + '">📲 โอน / QR</button></div></div>';
   }).join('') : '<p class="muted" style="text-align:center">ไม่มีบิลค้างชำระ</p>';
 }
 $('#q').oninput = renderUnpaid;
