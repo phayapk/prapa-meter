@@ -173,7 +173,31 @@ body.kb .photoArea{min-height:60px}
 body.kb .photoArea:has(#preview:not(.hidden))::before{content:none}
 body.kb .rActions>.btn{padding:12px}
 body.kb #mcBox>summary{padding:0 10px}
+/* ===== ตัวใหญ่ อ่านง่าย ===== */
+#scrRead #reading{font-size:clamp(56px,19vw,84px);padding:4px 10px;letter-spacing:.2em;text-indent:.2em;line-height:1.15}
+#scrRead #reading.long{font-size:clamp(40px,13vw,60px)}
+.rLine{flex-direction:column;align-items:center;gap:2px;min-height:34px;margin-top:6px}
+#liveUnits{font-size:28px;line-height:1.2}
+#aiHint{font-size:16px;text-align:center}
+.photoArea{min-height:100px}
+.rActions>.btn{font-size:22px;font-weight:700}
+#mcBox>summary{font-size:17px}
+.cActions .btn{font-size:22px;font-weight:700;padding:18px 8px}
 
+/* ตอนแป้นพิมพ์ขึ้น: ย่อลงเล็กน้อยให้พอดี */
+body.kb #scrRead #reading{font-size:clamp(44px,14vw,62px);padding:2px 8px}
+body.kb #scrRead #reading.long{font-size:clamp(34px,11vw,48px)}
+body.kb #liveUnits{font-size:22px}
+body.kb #aiHint{font-size:14px}
+
+/* กล่องเตือนขนาดใหญ่ */
+#bigAsk{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#bigAsk .baBox{width:100%;max-width:420px;margin:0;border-radius:22px;padding:26px 20px 20px!important;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+#bigAsk .baIcon{font-size:48px;line-height:1}
+#bigAsk .baTitle{font-size:26px;font-weight:800;margin:12px 0 8px}
+#bigAsk .baMsg{font-size:20px;line-height:1.5;opacity:.85;margin-bottom:16px}
+#bigAsk .btn{display:block;width:100%;margin:12px 0 0;padding:18px;font-size:22px;font-weight:700;border-radius:16px}
+#bigAsk .baGo{background:transparent;color:#dc2626;border:2px solid #fca5a5}
 </style>
 <script src="thai-date.js"></script>
 </head>
@@ -1299,6 +1323,11 @@ $('#btnPw').addEventListener('click', async () => {
   });
   syncFit();
 
+  // ชื่อปุ่ม
+  el('btnNext').textContent = 'ตรวจสอบตัวเลข ›';
+  var fixBtn = sC.querySelector('.cActions .sec');
+  if (fixBtn) fixBtn.textContent = '✗ แก้ไข';
+
   // หน่วยที่ใช้ระหว่างพิมพ์
   function calc() {
     var h = S.cur; if (!h || !live) return;
@@ -1321,23 +1350,50 @@ $('#btnPw').addEventListener('click', async () => {
   });
   inp.addEventListener('focus', function () { setTimeout(setFit, 350); });
 
+  // เปิดบ้านใหม่: ตัวอย่าง 0000 และย่อตัวเลขถ้ามิเตอร์เกิน 4 หลัก
   new MutationObserver(function () {
-    if (S.cur) inp.placeholder = '0'.repeat(S.cur.meter_digits || 4);
+    if (S.cur) {
+      var d = S.cur.meter_digits || 4;
+      inp.placeholder = '0'.repeat(d);
+      inp.classList.toggle('long', d > 4);
+    }
     calc();
   }).observe(el('rName'), { childList: true, characterData: true, subtree: true });
 
-  // ถ่ายรูปเสร็จ: เปิดแป้นตัวเลขให้เลย
-  var pv = el('preview');
-  new MutationObserver(function () {
-    if (!pv.classList.contains('hidden') && !inp.value) setTimeout(function () { inp.focus(); }, 300);
-  }).observe(pv, { attributes: true, attributeFilter: ['class'] });
+  // แป้นตัวเลขขึ้นเฉพาะตอนผู้จดแตะช่องกรอกเอง (ไม่ให้โค้ดอื่นสั่งเปิดแป้น)
+  inp.focus = function () {};
+  el('photo').addEventListener('change', function () { inp.blur(); });
+
+  // กล่องเตือนขนาดใหญ่
+  window.bigConfirm = function (title, msg, okText, stayText) {
+    return new Promise(function (resolve) {
+      var d = document.createElement('div'); d.id = 'bigAsk';
+      d.innerHTML = '<div class="card baBox" role="alertdialog" aria-modal="true">'
+        + '<div class="baIcon">⚠️</div><div class="baTitle"></div><div class="baMsg"></div>'
+        + '<button type="button" class="btn baStay"></button>'
+        + '<button type="button" class="btn baGo"></button></div>';
+      d.querySelector('.baTitle').textContent = title;
+      d.querySelector('.baMsg').textContent = msg || '';
+      d.querySelector('.baStay').textContent = stayText;
+      d.querySelector('.baGo').textContent = okText;
+      function done(v) { d.remove(); resolve(v); }
+      d.querySelector('.baStay').onclick = function () { done(false); };
+      d.querySelector('.baGo').onclick = function () { done(true); };
+      d.addEventListener('click', function (e) { if (e.target === d) done(false); });
+      document.body.appendChild(d);
+    });
+  };
 
   // ปุ่มกลับ: ถ้าถ่ายรูปหรือกรอกเลขไว้แล้ว ให้ถามก่อน
-  var back = sR.querySelector('.rBack');
+  var back = sR.querySelector('.rBack'), skipAsk = false;
   if (back) back.addEventListener('click', function (e) {
-    if ((inp.value.trim() || S.photo) && !confirm('ยังไม่ได้บันทึกบ้านนี้\nออกจากหน้านี้เลยไหม?')) {
-      e.preventDefault(); e.stopImmediatePropagation();
-    }
+    if (skipAsk) { skipAsk = false; return; }
+    if (!(inp.value.trim() || S.photo)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    bigConfirm('ยังไม่ได้บันทึกบ้านนี้',
+               'ถ้าออกตอนนี้ รูปและเลขที่กรอกไว้จะหายไป',
+               'ออก ไม่บันทึก', 'อยู่หน้านี้ต่อ')
+      .then(function (go) { if (go) { skipAsk = true; back.click(); } });
   }, true);
 
   // แตะรูป = ดูเต็มจอ / แตะอีกครั้ง = ซูมตรงจุดนั้น
@@ -1356,6 +1412,7 @@ $('#btnPw').addEventListener('click', async () => {
     v.addEventListener('click', function () { v.remove(); });
     document.body.appendChild(v);
   }
+  var pv = el('preview');
   pv.addEventListener('click', function () { zoom(pv.src); });
   el('cPhoto').addEventListener('click', function () { zoom(el('cPhoto').src); });
 
