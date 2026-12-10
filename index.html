@@ -1108,14 +1108,11 @@ async function start() {
   const { data } = await sb.auth.getSession();
   if (data.session) start(); else show('scrLogin');
 })();
-$('#btnPw').addEventListener('click', async () => {
+document.getElementById('btnPw').addEventListener('click', async function () {
   if (!navigator.onLine) return await bigTell('ต้องต่ออินเทอร์เน็ตก่อนเปลี่ยนรหัสผ่าน');
-  const p1 = await bigText('ตั้งรหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)', { type: 'password' }); if (p1 === null) return;
-  if (p1.length < 6) return await bigTell('รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร');
-  const p2 = await bigText('พิมพ์รหัสผ่านใหม่อีกครั้ง', { type: 'password' }); if (p2 === null) return;
-  if (p1 !== p2) return await bigTell('รหัสผ่าน 2 ครั้งไม่ตรงกัน');
-  const { error } = await sb.auth.updateUser({ password: p1 });
-  await bigTell(error ? 'เปลี่ยนไม่สำเร็จ: ' + error.message : '✅ เปลี่ยนรหัสผ่านแล้ว ครั้งหน้าใช้รหัสใหม่');
+  var p = await bigPassword(); if (p === null) return;
+  var res = await sb.auth.updateUser({ password: p });
+  await bigTell(res.error ? 'เปลี่ยนไม่สำเร็จ\n' + res.error.message : '✅ เปลี่ยนรหัสผ่านแล้ว\nครั้งหน้าใช้รหัสใหม่');
 });
 </script>
 <script>
