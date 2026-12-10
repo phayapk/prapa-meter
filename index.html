@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b6bcb">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <title>จดมิเตอร์ประปา</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -216,6 +217,8 @@ body.kb #mcBox:not([open])>summary{padding:2px 10px}
 .cRow b{font-size:clamp(36px,11vw,46px);line-height:1.1}
 .cRow small{font-size:20px}
 #scrConfirm #cType{font-size:17px}
+#mcBanner:not(.hidden){max-height:34dvh;font-size:15px}
+#mcBanner .btn{padding:10px 16px;font-size:16px;font-weight:700;margin-top:8px}
 </style>
 <script src="thai-date.js"></script>
 <script src="dialog.js"></script>
@@ -836,7 +839,6 @@ document.getElementById('camShot').onclick = async () => {
   crop.getContext('2d', { willReadFrequently: true }).drawImage(full, x, y, w, h, 0, 0, crop.width, crop.height);
 
   const q = photoQuality(crop);
-  console.log('photo quality', q);
   if (q.problems.length &&
       await bigAsk('รูปนี้อาจทำให้ AI อ่านพลาด\n- ' + q.problems.join('\n- '),
                    { ok: '📷 ถ่ายใหม่', cancel: 'ใช้รูปนี้', icon: '📷' })) return;   // กล้องยังเปิดอยู่
@@ -1269,7 +1271,7 @@ document.getElementById('btnPw').addEventListener('click', async function () {
         (big ? ';font-size:24px;font-weight:700' : ';font-weight:600') + '">' + v + '</td></tr>';
     };
     el('mcRevTable').innerHTML =
-        tr('บ้าน', esc(h.owner_name) + ' · ' + esc(h.house_no || '-'))
+        tr('บ้าน', 'ลำดับ ' + (h.house_seq ?? '-') + ' · ' + esc(h.owner_name))
       + (h.meter_no ? tr('หมายเลขมิเตอร์เดิม', esc(h.meter_no)) : '')
       + tr('วันที่เปลี่ยน', thDate(d))
       + tr('เลขจดครั้งก่อน', pad(prev, h))
@@ -1341,6 +1343,8 @@ document.getElementById('btnPw').addEventListener('click', async function () {
 
   // ชื่อปุ่ม
   el('btnNext').textContent = 'ตรวจสอบตัวเลข ›';
+    el('mcSave').textContent = 'ตรวจสอบข้อมูล ›';
+  el('mcBack').textContent = '‹ แก้ไข';
     var mcSum = mcBox && mcBox.querySelector('summary');
   if (mcSum) mcSum.innerHTML = '<span class="mcI">🔄</span><span>เปลี่ยนมิเตอร์</span>';
   var cBig = el('cBig');
