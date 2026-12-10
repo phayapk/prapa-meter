@@ -341,9 +341,11 @@ $('#btnPrint').onclick = async () => {
   if (!BILLS.length) return toast('ไม่มีรายการให้พิมพ์', false);
   if (MODE === 'bill') {
     if ($('#optBank').checked && !isThaiQR(BQ)) return toast('ยังไม่ได้อัปโหลด QR รับเงินของธนาคาร', false);
-    if (!payList().length && !await bigAsk('ยังไม่ได้เลือกช่องทางชำระเงิน พิมพ์ต่อไหม?')) return;
+    if (!payList().length && !await bigAsk('ยังไม่ได้เลือกช่องทางชำระเงิน พิมพ์ต่อไหม?', { ok: '🖨 พิมพ์ต่อ' })
+) return;
   } else if (document.querySelector('input[name=rf]:checked').value !== 'paid') {
-    if (!await bigAsk('มีใบเสร็จของบิลที่ยังไม่ชำระ ซึ่งมีลายเซ็นแล้ว\nต้องเก็บไว้กับสตาฟ และยื่นให้หลังรับเงินเท่านั้น\n\nพิมพ์ต่อไหม?')) return;
+    if (!await bigAsk('มีใบเสร็จของบิลที่ยังไม่ชำระ ซึ่งมีลายเซ็นแล้ว\nต้องเก็บไว้กับสตาฟ และยื่นให้หลังรับเงินเท่านั้น\n\nพิมพ์ต่อไหม?', { ok: '🖨 พิมพ์ต่อ' })
+) return;
   }
   window.print();
 };
