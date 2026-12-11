@@ -126,6 +126,7 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
       <button class="tab" data-tab="read">📋 ผลการจด/ค่าน้ำ</button>
       <button class="tab" data-tab="rate">💰 อัตราค่าน้ำ</button>
       <button class="tab" data-tab="user">👥 ผู้ใช้งาน</button>
+      <button class="tab" data-tab="backup">💾 สำรองข้อมูล</button>
     </nav>
     <div id="monthBar" class="flex flex-wrap items-center gap-2 no-print">
       <label class="text-sm text-gray-600">งวดเดือน</label>
@@ -264,6 +265,28 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
           <thead><tr><th>อีเมล</th><th>ชื่อ</th><th>สิทธิ์</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
           <tbody id="staffBody"></tbody>
         </table>
+      </div>
+    </section>
+        <!-- TAB: สำรองข้อมูล -->
+    <section id="tab-backup" class="hidden space-y-4">
+      <div class="card space-y-3">
+        <h2 class="font-bold text-lg">💾 สำรองข้อมูลทั้งหมดเป็นไฟล์ Excel</h2>
+        <p class="text-sm text-gray-600">ได้ไฟล์เดียว มีข้อมูลบ้าน การจดมิเตอร์ บิล ใบเสร็จ การส่งมอบเงิน การฝากเงิน รายจ่าย การเปลี่ยนมิเตอร์ ตั้งค่า และผู้ใช้งาน (ไม่รวมรูปถ่าย)</p>
+        <div id="bkLast" class="text-base font-semibold"></div>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" id="bkAudit"> รวมประวัติการแก้ไข (audit_log) ด้วย ไฟล์จะใหญ่ขึ้น
+        </label>
+        <button id="bkBtn" type="button" onclick="runBackup()" class="btn bg-blue-600 hover:bg-blue-700 text-white" style="font-size:18px;padding:14px 22px">⬇️ ดาวน์โหลดไฟล์สำรอง</button>
+        <div id="bkLog" class="text-sm space-y-1"></div>
+      </div>
+      <div class="card text-sm space-y-2">
+        <h3 class="font-bold">📌 ควรสำรองเมื่อไร และเก็บไว้ที่ไหน</h3>
+        <ul class="list-disc pl-5 space-y-1">
+          <li>สำรอง<b>เดือนละ 2 ครั้ง</b> คือหลังออกบิลครบ และหลังปิดยอดรับเงินของเดือน</li>
+          <li>เก็บไว้ <b>2 ที่</b> เช่น Google Drive ของหมู่บ้าน และแฟลชไดรฟ์ เก็บย้อนหลังอย่างน้อย 12 เดือน</li>
+          <li>ในไฟล์มีชื่อลูกบ้านและข้อมูลการเงิน <b>อย่าส่งไฟล์ในกลุ่มไลน์</b></li>
+          <li>เปิดแผ่นงาน "อ่านก่อน" เพื่อดูว่าข้อมูลครบทุกตารางหรือไม่</li>
+        </ul>
       </div>
     </section>
   </main>
@@ -905,7 +928,8 @@ async function delStaff(id) {
 // ================== เริ่มทำงาน ==================
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
-  ['dash', 'house', 'read', 'rate', 'user'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
+  ['dash', 'house', 'read', 'rate', 'user', 'backup']
+.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== b.dataset.tab));
   $('monthBar').style.display = ['dash', 'read'].includes(b.dataset.tab) ? '' : 'none';
 }));
 $('month').addEventListener('change', () => { S.rows = computeMonth($('month').value); renderDash(); renderReadings(); });
@@ -1064,6 +1088,197 @@ init();
     el('mcaHouse').value = ''; el('mcaOld').value = ''; el('mcaNew').value = '';
     loadMC(); if (window.reloadAll) reloadAll();
   });
+})();
+</script>
+<script>
+(function () {
+  var TABLES = [
+    ['households', 'บ้าน'],
+    ['readings', 'การจดมิเตอร์'],
+    ['bills', 'บิล'],
+    ['payments', 'ใบเสร็จ / การรับเงิน'],
+    ['cash_handovers', 'การส่งมอบเงินสด'],
+    ['bank_deposits', 'การฝากเงิน'],
+    ['expenses', 'รายจ่าย'],
+    ['meter_changes', 'การเปลี่ยนมิเตอร์'],
+    ['settings', 'ตั้งค่า / อัตราค่าน้ำ'],
+    ['staff', 'ผู้ใช้งาน']
+  ];
+  var LS = 'lastBackupAt', WARN_DAYS = 30;
+  function el(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function thDT(d) {
+    return d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })
+      + ' เวลา ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+  }
+
+  // โหลดตัวสร้างไฟล์ Excel เฉพาะตอนใช้ (มีแหล่งสำรอง 2 ที่)
+  function loadXLSX() {
+    if (window.XLSX) return Promise.resolve();
+    var urls = ['https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',
+                'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'];
+    return urls.reduce(function (p, u) {
+      return p.catch(function () {
+        return new Promise(function (ok, bad) {
+          var s = document.createElement('script'); s.src = u;
+          s.onload = function () { window.XLSX ? ok() : bad(); };
+          s.onerror = bad; document.head.appendChild(s);
+        });
+      });
+    }, Promise.reject()).catch(function () {
+      throw new Error('โหลดตัวสร้างไฟล์ Excel ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่');
+    });
+  }
+
+  // ดึงทุกแถว ทีละ 1,000 แถว (ตารางที่ไม่มีคอลัมน์ id ก็ดึงได้)
+  async function getAll(table) {
+    var size = 1000, from = 0, all = [], ordered = true;
+    while (true) {
+      var q = sb.from(table).select('*');
+      if (ordered) q = q.order('id', { ascending: true });
+      var res = await q.range(from, from + size - 1);
+      if (res.error) {
+        if (ordered && from === 0) { ordered = false; continue; }
+        throw res.error;
+      }
+      all = all.concat(res.data);
+      if (res.data.length < size) break;
+      from += size;
+    }
+    return all;
+  }
+
+  function clean(rows) {
+    return rows.map(function (r) {
+      var o = {};
+      Object.keys(r).forEach(function (k) {
+        var v = r[k];
+        if (v !== null && typeof v === 'object') v = JSON.stringify(v);
+        if (typeof v === 'string' && v.length > 32000) v = v.slice(0, 32000) + '…(ตัดท้าย)';
+        o[k] = v;
+      });
+      return o;
+    });
+  }
+  function sum(rows, f) { return rows.reduce(function (s, r) { return s + (f(r) || 0); }, 0); }
+
+  // เวลาสำรองล่าสุด
+  async function getLast() {
+    var t = null;
+    try {
+      var r = await sb.from('settings').select('last_backup_at').limit(1);
+      if (!r.error && r.data && r.data[0] && r.data[0].last_backup_at) t = new Date(r.data[0].last_backup_at);
+    } catch (e) {}
+    var l = localStorage.getItem(LS);
+    if (l && (!t || new Date(l) > t)) t = new Date(l);
+    return t;
+  }
+  async function saveLast(d) {
+    localStorage.setItem(LS, d.toISOString());
+    try {
+      var id = window.S && S.settings && S.settings.id;
+      var q = sb.from('settings').update({ last_backup_at: d.toISOString() });
+      await (id != null ? q.eq('id', id) : q.not('id', 'is', null));
+    } catch (e) {}
+  }
+
+  async function showStatus() {
+    var t = await getLast(), box = el('bkLast');
+    var days = t ? Math.floor((Date.now() - t) / 86400000) : null;
+    var old = days === null || days > WARN_DAYS;
+    if (box) {
+      box.textContent = t ? 'สำรองล่าสุด: ' + thDT(t) + (days > 0 ? ' (' + days + ' วันก่อน)' : ' (วันนี้)') : 'ยังไม่เคยสำรองข้อมูล';
+      box.style.color = old ? '#b45309' : '#15803d';
+    }
+    var dash = el('tab-dash'), w = el('bkWarn');
+    if (!old) { if (w) w.remove(); return; }
+    if (!dash || w) return;
+    w = document.createElement('div'); w.id = 'bkWarn';
+    w.style.cssText = 'background:#fef3c7;color:#92400e;border:2px solid #fcd34d;border-radius:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;font-weight:600';
+    w.innerHTML = '<span></span><button type="button" class="btn bg-amber-600 text-white">💾 ไปสำรองข้อมูล</button>';
+    w.querySelector('span').textContent = t
+      ? '⚠️ ไม่ได้สำรองข้อมูลมา ' + days + ' วันแล้ว'
+      : '⚠️ ยังไม่เคยสำรองข้อมูล ควรสำรองไว้ก่อน';
+    w.querySelector('button').onclick = function () {
+      var b = document.querySelector('.tab[data-tab="backup"]'); if (b) b.click();
+    };
+    dash.insertBefore(w, dash.firstChild);
+  }
+
+  window.runBackup = async function () {
+    var btn = el('bkBtn'), log = el('bkLog');
+    if (!navigator.onLine) return bigTell('ต้องต่ออินเทอร์เน็ตก่อนสำรองข้อมูล');
+    btn.disabled = true; btn.style.opacity = '.6'; log.innerHTML = '';
+    function say(t) { var d = document.createElement('div'); d.textContent = t; log.appendChild(d); return d; }
+    try {
+      say('⏳ เตรียมตัวสร้างไฟล์ Excel…');
+      await loadXLSX();
+      var list = TABLES.slice();
+      if (el('bkAudit').checked) list.push(['audit_log', 'ประวัติการแก้ไข']);
+      var wb = XLSX.utils.book_new(), data = {}, rowsSum = [], fail = 0;
+
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i][0], name = list[i][1], line = say('⏳ ' + name + '…');
+        try {
+          var rows = await getAll(t); data[t] = rows;
+          var ws = XLSX.utils.json_to_sheet(rows.length ? clean(rows) : [{ 'หมายเหตุ': 'ไม่มีข้อมูล' }]);
+          XLSX.utils.book_append_sheet(wb, ws, t);
+          rowsSum.push([t, name, rows.length, '✓ ครบ']);
+          line.textContent = '✅ ' + name + ' ' + rows.length.toLocaleString() + ' แถว';
+        } catch (e) {
+          fail++;
+          rowsSum.push([t, name, '', '✗ ดึงไม่สำเร็จ: ' + (e.message || e)]);
+          line.textContent = '❌ ' + name + ' ดึงไม่สำเร็จ: ' + (e.message || e);
+          line.style.color = '#dc2626';
+        }
+      }
+
+      var now = new Date();
+      var bills = data.bills || [], pays = (data.payments || []).filter(function (p) { return !p.voided_at; });
+      var info = [
+        ['ไฟล์สำรองข้อมูลระบบประปา'],
+        ['สร้างเมื่อ', thDT(now)],
+        ['ผู้สำรอง', (window.S && S.user && S.user.email) || ''],
+        ['สถานะ', fail ? '⚠️ ไม่ครบ ' + fail + ' ตาราง' : '✓ ครบทุกตาราง'],
+        [],
+        ['แผ่นงาน', 'ข้อมูล', 'จำนวนแถว', 'สถานะ']
+      ].concat(rowsSum).concat([
+        [],
+        ['ตรวจยอด'],
+        ['บิลทั้งหมด (ใบ)', bills.length],
+        ['ยอดบิลรวม (บาท)', sum(bills, function (b) { return Number(b.amount); })],
+        ['บิลยังไม่ชำระ (ใบ)', bills.filter(function (b) { return b.status === 'unpaid'; }).length],
+        ['ใบเสร็จที่ใช้ได้ (ใบ)', pays.length],
+        ['ยอดรับเงินรวม (บาท)', sum(pays, function (p) { return Number(p.amount); })],
+        [],
+        ['หมายเหตุ', 'ไฟล์นี้ไม่รวมรูปถ่ายมิเตอร์และรูปสลิป / ห้ามแก้ข้อมูลในไฟล์ ถ้าต้องใช้กู้คืน']
+      ]);
+      var cover = XLSX.utils.aoa_to_sheet(info);
+      cover['!cols'] = [{ wch: 24 }, { wch: 26 }, { wch: 12 }, { wch: 40 }];
+      XLSX.utils.book_append_sheet(wb, cover, 'อ่านก่อน');
+      wb.SheetNames.unshift(wb.SheetNames.pop());   // ให้ "อ่านก่อน" เป็นแผ่นแรก
+
+      var file = 'สำรองข้อมูลประปา_' + (now.getFullYear() + 543) + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate())
+        + '_' + pad(now.getHours()) + pad(now.getMinutes()) + '.xlsx';
+      XLSX.writeFile(wb, file);
+      say('📁 ดาวน์โหลดแล้ว: ' + file);
+
+      if (fail) {
+        await bigTell('สำรองได้ไม่ครบ ' + fail + ' ตาราง\nดูรายการสีแดงด้านล่างปุ่ม แล้วส่งให้ผู้ดูแลระบบตรวจ');
+      } else {
+        await saveLast(now);
+        await showStatus();
+        if (window.toast) toast('✅ สำรองข้อมูลเรียบร้อย');
+      }
+    } catch (e) {
+      say('❌ ' + (e.message || e)).style.color = '#dc2626';
+      await bigTell('สำรองข้อมูลไม่สำเร็จ\n' + (e.message || e));
+    } finally {
+      btn.disabled = false; btn.style.opacity = '';
+    }
+  };
+
+  showStatus();
 })();
 </script>
 </body>
