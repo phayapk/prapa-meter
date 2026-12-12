@@ -1278,7 +1278,10 @@ init();
     }
   };
 
-  showStatus();
+  // อ่านเวลาสำรองเฉพาะหลังเข้าสู่ระบบแล้ว
+  sb.auth.onAuthStateChange(function (ev, session) {
+    if (session && (ev === 'INITIAL_SESSION' || ev === 'SIGNED_IN')) setTimeout(showStatus, 0);
+  });
 })();
 </script>
 </body>
