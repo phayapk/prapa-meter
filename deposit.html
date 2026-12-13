@@ -58,7 +58,7 @@
   </div>
 
   <div class="dp-card">
-    <h2>รายจ่ายของเดือน (นับตามวันที่จ่ายจริง)</h2>
+    <h2>รายจ่ายของงวดนี้</h2>
     <table class="dp-table">
       <thead><tr><th>วันที่</th><th>รายการ</th><th class="dp-num">ยอด</th><th></th></tr></thead>
       <tbody id="exList"></tbody>
@@ -128,6 +128,11 @@
   var CAT = { maintenance: '🔧 ค่าซ่อมบำรุง', electricity: '⚡ ค่าไฟฟ้า' };
   function monthLabel(v) { return TH_M[Number(v.slice(5, 7)) - 1] + ' ' + (Number(v.slice(0, 4)) + 543); }
   function thisMonth() { return todayTH().slice(0, 8) + '01'; }
+  function cutoff(v) {
+    var y = Number(v.slice(0, 4)), m = Number(v.slice(5, 7)) + 1;
+    if (m > 12) { m = 1; y++; }
+    return y + '-' + pad(m) + '-15';
+  }
   function isEnded(v) { return v < thisMonth(); }
   function lastDay(v) {
     var d = new Date(Date.UTC(Number(v.slice(0, 4)), Number(v.slice(5, 7)), 0));
@@ -170,7 +175,7 @@
     var res = await Promise.all([
       sb.rpc('month_close_summary', { p_month: month }),
       sb.from('expenses').select('id, spent_on, category, amount, note, slip_path, created_name')
-        .gte('spent_on', month).lte('spent_on', lastDay(month)).order('spent_on').order('id')
+        .eq('period', month).order('spent_on').order('id')
     ]);
     if (res[0].error) return bigTell('โหลดยอดไม่สำเร็จ\n' + res[0].error.message);
     if (res[1].error) return bigTell('โหลดรายจ่ายไม่สำเร็จ\n' + res[1].error.message);
@@ -211,7 +216,13 @@
     else if (!isEnded(month)) st = '<div class="dp-info">ℹ️ เดือนนี้ยังไม่จบ ตัวเลขเป็นยอดถึงวันนี้ ปิดยอดได้ตั้งแต่วันที่ 1 ของเดือนถัดไป</div>';
     else if (Number(s.cash_outside) > 0) st = '<div class="dp-bad">⚠️ ยังมีเงินสดของเดือนนี้อยู่กับผู้เก็บเงิน ' + money(s.cash_outside) + ' บาท ต้องให้ผู้เก็บเงินส่งมอบ และเหรัญญิกกดรับก่อน จึงจะปิดยอดได้</div>';
     else if (net === 0) st = '<div class="dp-info">ยอดสุทธิเป็น 0 ไม่ต้องฝากหรือถอน</div>';
-    el('dpState').innerHTML = st;
+    if (!s.deposit_id && isEnded(month)) {
+      var c = cutoff(month), late = todayTH() > c;
+      st += '<div class="' + (late ? 'dp-bad' : 'dp-info') + '">' + (late
+        ? '⚠️ เลยกำหนดปิดยอด (' + thDate(c) + ') แล้ว เงินที่รับหลังวันที่ 15 นับเป็นงวดถัดไป ควรปิดยอดงวดนี้โดยเร็ว'
+        : '📅 รับเงินของงวดนี้ได้ถึง ' + thDate(c) + ' ควรปิดยอดภายในวันนั้น เงินที่รับหลังปิดยอดจะนับเป็นงวดถัดไป') + '</div>';
+    }
+        el('dpState').innerHTML = st;
   }
 
   function renderExp(rows) {
@@ -228,7 +239,7 @@
     }).join('') || '<tr><td colspan="4" class="dp-muted">ยังไม่มีรายจ่าย</td></tr>';
     el('exForm').hidden = locked;
     el('exLocked').hidden = !locked;
-    var max = isEnded(month) ? lastDay(month) : todayTH(), v = el('exDate').value;
+    var max = todayTH(), v = el('exDate').value;
     el('exDate').min = month; el('exDate').max = max;
     if (!v || v < month || v > max) el('exDate').value = max;
   }
@@ -315,7 +326,7 @@
     try {
       var path = exBlob ? await upload('expenses/' + d.slice(0, 7), exBlob) : null;
       var u = await sb.auth.getUser();
-      var r = await sb.from('expenses').insert({ spent_on: d, category: cat, amount: amt, note: note, slip_path: path, created_by: u.data.user.id });
+      var r = await sb.from('expenses').insert({ period: month, spent_on: d, category: cat, amount: amt, note: note, slip_path: path, created_by: u.data.user.id });
       if (r.error) throw r.error;
       el('exAmount').value = ''; el('exNote').value = ''; el('exSlip').value = '';
       exBlob = null; el('exPreview').style.display = 'none'; el('exSlipName').textContent = 'ยังไม่ได้เลือกรูป';

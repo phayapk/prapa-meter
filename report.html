@@ -92,7 +92,7 @@ async function loadClose(ym) {
   const res = await Promise.all([
     sb.rpc('month_close_summary', { p_month: r.start }),
     sb.from('expenses').select('id,spent_on,category,amount,note,slip_path,created_name')
-      .gte('spent_on', r.start).lt('spent_on', r.end).order('spent_on').order('id'),
+      .eq('period', r.start).order('spent_on').order('id'),
     sb.from('bank_deposits')
       .select('kind,deposit_date,amount,expected_amount,cash_total,transfer_total,treasurer_pct,treasurer_fee,admin_fee,maintenance,electricity,bank_name,note,created_name')
       .eq('period', r.start).eq('status', 'recorded').maybeSingle()
@@ -143,7 +143,8 @@ async function loadClose(ym) {
   D.C = { sum: sum.concat([['สถานะ', status]]), exHead, ex: exRows, exFoot };
   box.innerHTML = '<p style="font-weight:700;color:' + color + ';margin:0 0 8px">' + esc(status) + '</p>'
     + tbl(['รายการ', 'จำนวนเงิน (บาท)'], sum, [1])
-    + '<h3 style="margin:14px 0 6px">รายจ่ายของเดือน (นับตามวันที่จ่าย)</h3>'
+    +    '<h3 style="margin:14px 0 6px">รายจ่ายของงวดนี้</h3>'
+   .eq('period', r.start).order('spent_on').order('id'),
     + tbl(exHead, exRows, [5], [], exRows.length ? exFoot : null)
     + (dep ? '' : '<p class="muted" style="margin-top:6px">ตัวเลขอาจเปลี่ยนได้จนกว่าจะปิดยอด</p>');
 }
@@ -155,7 +156,7 @@ async function load() {
       .gte('period', r.start).lt('period', r.end).order('bill_no'),
     sb.from('bills').select('bill_no,period,amount,household_id,households(owner_name,meter_no)').eq('status', 'unpaid').order('period'),
     sb.from('payments').select('amount,method,paid_at,received_name,voided_at,void_reason,receipt_no,bills(period,households(owner_name))')
-      .gte('paid_at', r.tStart).lt('paid_at', r.tEnd).order('paid_at'),
+      .eq('close_period', r.start).order('paid_at'),
     sb.from('cash_handovers').select('*').gte('created_at', r.tStart).lt('created_at', r.tEnd).order('created_at'),
     sb.rpc('cash_status'),
     sb.from('staff').select('full_name,email').eq('is_treasurer', true).maybeSingle(),
