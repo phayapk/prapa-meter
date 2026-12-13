@@ -55,6 +55,7 @@
   <section class="card"><h2>3. ค้างชำระสะสม (ทุกเดือน)</h2><div class="scroll" id="sArr"></div></section>
   <section class="card"><h2>4. เงินรับเข้าในเดือน (ตามวันที่รับเงิน)</h2><div class="scroll" id="sInc"></div></section>
   <section class="card"><h2>5. เงินสดและการส่งมอบ</h2><div class="scroll" id="sCash"></div></section>
+  <section class="card"><h2>6. ปิดยอดและนำฝาก</h2><div class="scroll" id="sClose"></div></section>  
 </div>
 
 <script>
@@ -83,6 +84,70 @@ function range(ym) {
     tEnd: new Date(end + 'T00:00:00+07:00').toISOString() };
 }
 
+async function loadClose(ym) {
+  const box = $('#sClose'), r = range(ym);
+  box.innerHTML = '<p class="muted">กำลังโหลด…</p>';
+  const dTH = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '-';
+  const CAT = { maintenance: 'ค่าซ่อมบำรุง', electricity: 'ค่าไฟฟ้า' };
+  const res = await Promise.all([
+    sb.rpc('month_close_summary', { p_month: r.start }),
+    sb.from('expenses').select('id,spent_on,category,amount,note,slip_path,created_name')
+      .gte('spent_on', r.start).lt('spent_on', r.end).order('spent_on').order('id'),
+    sb.from('bank_deposits')
+      .select('kind,deposit_date,amount,expected_amount,cash_total,transfer_total,treasurer_pct,treasurer_fee,admin_fee,maintenance,electricity,bank_name,note,created_name')
+      .eq('period', r.start).eq('status', 'recorded').maybeSingle()
+  ]);
+  if (!D || D.ym !== ym) return;              // ผู้ใช้เปลี่ยนเดือนไปแล้ว
+  D.C = null;
+  const bad = res.find(x => x.error);
+  if (bad) { box.innerHTML = '<p class="muted">โหลดส่วนนี้ไม่สำเร็จ: ' + esc(bad.error.message) + '</p>'; return; }
+  const s = Object.assign({}, (res[0].data || [])[0] || {}), ex = res[1].data || [], dep = res[2].data;
+  if (!res[0].data || !res[0].data.length) {
+    box.innerHTML = '<p class="muted">ส่วนนี้ดูได้เฉพาะเหรัญญิกและผู้ดูแลระบบ</p>'; return;
+  }
+  if (dep) {                                  // ปิดยอดแล้ว ใช้ตัวเลขตอนปิด
+    ['cash_total', 'transfer_total', 'treasurer_pct', 'treasurer_fee', 'admin_fee', 'maintenance', 'electricity']
+      .forEach(k => { if (dep[k] != null) s[k] = dep[k]; });
+    s.net = (dep.kind === 'withdraw' ? -1 : 1) * Number(dep.expected_amount);
+  }
+  const N = k => Number(s[k] || 0), net = Number(s.net || 0), income = N('cash_total') + N('transfer_total');
+  const thisM = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }).slice(0, 8) + '01';
+
+  let status, color;
+  if (dep) {
+    status = 'ปิดยอดแล้ว: ' + (dep.kind === 'withdraw' ? 'ถอน ' : 'ฝาก ') + money(Number(dep.amount)) + ' บาท วันที่ ' + dTH(dep.deposit_date)
+      + (dep.bank_name ? ' · ' + dep.bank_name : '') + (dep.created_name ? ' · โดย ' + dep.created_name : '')
+      + (Math.abs(Number(dep.amount) - Number(dep.expected_amount)) > 0.004 ? ' · ยอดตามสลิปไม่ตรงกับยอดคำนวณ หมายเหตุ: ' + (dep.note || '-') : '');
+    color = '#2e7d32';
+  } else if (r.start >= thisM) {
+    status = 'เดือนนี้ยังไม่จบ ตัวเลขเป็นยอดถึงวันนี้'; color = '#1565c0';
+  } else {
+    status = 'ยังไม่ได้ปิดยอด'; color = '#d35400';
+  }
+
+  const sum = [
+    ['เงินสด (' + (s.cash_count ?? '-') + ' ใบ)', N('cash_total')],
+    ['เงินโอน / QR (' + (s.transfer_count ?? '-') + ' ใบ)', N('transfer_total')],
+    ['รวมเงินค่าน้ำที่เก็บได้', income],
+    ['หัก ค่าดำเนินการเหรัญญิก ' + N('treasurer_pct') + '%', -N('treasurer_fee')],
+    ['หัก ค่าดำเนินการผู้ดูแลระบบ', -N('admin_fee')],
+    ['หัก ค่าซ่อมบำรุง', -N('maintenance')],
+    ['หัก ค่าไฟฟ้า', -N('electricity')],
+    [net >= 0 ? 'ยอดที่ต้องนำฝากธนาคาร' : 'ยอดที่ต้องถอนจากบัญชี', Math.abs(net)]
+  ];
+  const exHead = ['วันที่', 'ประเภท', 'รายละเอียด', 'ผู้บันทึก', 'รูปใบเสร็จ', 'จำนวนเงิน'];
+  const exRows = ex.map(x => [dTH(x.spent_on), CAT[x.category] || x.category, x.note || '', x.created_name || '',
+    x.slip_path ? 'มี' : 'ไม่มี', Number(x.amount)]);
+  const exFoot = ['รวม', '', '', '', '', ex.reduce((a, x) => a + Number(x.amount || 0), 0)];
+
+  D.C = { sum: sum.concat([['สถานะ', status]]), exHead, ex: exRows, exFoot };
+  box.innerHTML = '<p style="font-weight:700;color:' + color + ';margin:0 0 8px">' + esc(status) + '</p>'
+    + tbl(['รายการ', 'จำนวนเงิน (บาท)'], sum, [1])
+    + '<h3 style="margin:14px 0 6px">รายจ่ายของเดือน (นับตามวันที่จ่าย)</h3>'
+    + tbl(exHead, exRows, [5], [], exRows.length ? exFoot : null)
+    + (dep ? '' : '<p class="muted" style="margin-top:6px">ตัวเลขอาจเปลี่ยนได้จนกว่าจะปิดยอด</p>');
+}
+
 async function load() {
   const ym = pickerValue($('#mSel'), $('#ySel')), r = range(ym);
   const res = await Promise.all([
@@ -100,6 +165,7 @@ async function load() {
   const [bills, arr, pays, hos, cash, tres] = res.map(x => x.data);
   D = { ym, bills: bills || [], arr: arr || [], pays: pays || [], hos: hos || [], cash: cash || [], tres };
   render();
+  loadClose(ym);
 }
 
 // ตาราง: mi = คอลัมน์เงิน, ni = คอลัมน์ตัวเลข (ชิดขวา)
@@ -207,6 +273,8 @@ $('#btnXls').onclick = () => {
   add('เงินรับเข้า', X.incHead, X.inc, X.incFoot, [20, 16, 26, 18, 9, 20, 13, 30]);
   add('เงินสดคงเหลือ', X.cashHead, X.cash, null, [26, 24, 14, 14]);
   add('การส่งมอบ', X.hoHead, X.ho, null, [20, 24, 13, 13, 18, 20, 20, 30]);
+  if (D.C) add('ปิดยอดนำฝาก', ['รายการ', 'จำนวนเงิน (บาท)'], D.C.sum, null, [40, 18]);
+  if (D.C) add('รายจ่าย', D.C.exHead, D.C.ex, D.C.ex.length ? D.C.exFoot : null, [14, 16, 40, 20, 12, 14]);
   XLSX.writeFile(wb, `รายงานค่าน้ำ_${D.ym}.xlsx`);
 };
 </script>
