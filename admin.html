@@ -227,6 +227,11 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
           <input id="sFee" type="number" step="0.01" min="0" class="inp mt-1" oninput="testCalc()"></label>
         <label class="block text-sm">แจ้งเตือนเมื่อใช้น้ำเกิน (หน่วย / เดือน)
           <input id="sWarn" type="number" min="0" class="inp mt-1"></label>
+                  <h3 class="font-bold pt-3">💼 ค่าใช้จ่ายที่หักก่อนนำฝาก</h3>
+        <label class="block text-sm">ค่าดำเนินการเหรัญญิก (% ของเงินค่าน้ำที่เก็บได้)
+          <input id="sTreasPct" type="number" step="0.01" min="0" max="100" class="inp mt-1"></label>
+        <label class="block text-sm">ค่าดำเนินการผู้ดูแลระบบ (บาท / เดือน)
+          <input id="sAdminFee" type="number" step="0.01" min="0" class="inp mt-1"></label>
         <div class="bg-blue-50 rounded-lg p-3 text-sm flex flex-wrap items-center gap-2">
           🧮 ทดลองคำนวณ: ใช้
           <input id="sTest" type="number" value="15" class="inp" style="width:90px" oninput="testCalc()">
@@ -798,6 +803,8 @@ function renderSettings() {
   $('sMin').value = s.min_charge ?? 0;
   $('sFee').value = s.service_fee ?? 0;
   $('sWarn').value = s.high_usage_warn ?? 100;
+    document.getElementById('sTreasPct').value = s.treasurer_fee_pct ?? 25;
+  document.getElementById('sAdminFee').value = s.admin_fee ?? 1000;
   $('sUpdated').textContent = s.updated_at ? 'แก้ไขล่าสุด ' + thTime(s.updated_at) : '';
   testCalc();
 }
@@ -815,6 +822,8 @@ async function saveSettings() {
     min_charge: Number($('sMin').value || 0),
     service_fee: Number($('sFee').value || 0),
     high_usage_warn: Number($('sWarn').value || 100),
+        treasurer_fee_pct: Number(document.getElementById('sTreasPct').value || 25),
+    admin_fee: Number(document.getElementById('sAdminFee').value || 1000),
     updated_at: new Date().toISOString()
   };
   const { data, error } = await sb.from('settings').upsert(p, { onConflict: 'id' }).select();
