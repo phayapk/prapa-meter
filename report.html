@@ -135,7 +135,7 @@ async function loadClose(ym) {
     ['หัก ค่าไฟฟ้า', -N('electricity')],
     [net >= 0 ? 'ยอดที่ต้องนำฝากธนาคาร' : 'ยอดที่ต้องถอนจากบัญชี', Math.abs(net)]
   ];
-  const exHead = ['วันที่', 'ประเภท', 'รายละเอียด', 'ผู้บันทึก', 'รูปใบเสร็จ', 'จำนวนเงิน'];
+  const exHead = ['วันที่จ่าย', 'ประเภท', 'รายละเอียด', 'ผู้บันทึก', 'รูปใบเสร็จ', 'จำนวนเงิน'];
   const exRows = ex.map(x => [dTH(x.spent_on), CAT[x.category] || x.category, x.note || '', x.created_name || '',
     x.slip_path ? 'มี' : 'ไม่มี', Number(x.amount)]);
   const exFoot = ['รวม', '', '', '', '', ex.reduce((a, x) => a + Number(x.amount || 0), 0)];
@@ -143,8 +143,7 @@ async function loadClose(ym) {
   D.C = { sum: sum.concat([['สถานะ', status]]), exHead, ex: exRows, exFoot };
   box.innerHTML = '<p style="font-weight:700;color:' + color + ';margin:0 0 8px">' + esc(status) + '</p>'
     + tbl(['รายการ', 'จำนวนเงิน (บาท)'], sum, [1])
-    +    '<h3 style="margin:14px 0 6px">รายจ่ายของงวดนี้</h3>'
-   .eq('period', r.start).order('spent_on').order('id'),
+    + '<h3 style="margin:14px 0 6px">รายจ่ายของงวดนี้</h3>'
     + tbl(exHead, exRows, [5], [], exRows.length ? exFoot : null)
     + (dep ? '' : '<p class="muted" style="margin-top:6px">ตัวเลขอาจเปลี่ยนได้จนกว่าจะปิดยอด</p>');
 }
