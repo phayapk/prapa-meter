@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>นำเงินฝากธนาคาร</title>
-<!-- ===== เริ่ม: ส่วนโหลดสคริปต์ (ลำดับเดียวกับ pay.html) ===== -->
+<title>ปิดยอดและนำเงินฝาก</title>
 <script src="theme.js"></script>
 <script src="thai-date.js"></script>
 <script src="dialog.js"></script>
@@ -12,23 +11,34 @@
 <link rel="stylesheet" href="common.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="common.js"></script>
-<!-- ===== จบ: ส่วนโหลดสคริปต์ ===== -->
 <style>
 .dp-wrap{max-width:760px;margin:0 auto;padding:12px}
+.dp-wrap h1{font-size:1.5rem}
 .dp-card{border:1px solid rgba(128,128,128,.35);border-radius:12px;padding:14px;margin:12px 0}
-.dp-big{font-size:2rem;font-weight:700}
+.dp-card > label select{font-size:1.15rem;padding:8px;margin-left:6px}
 .dp-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dp-muted{opacity:.65}
 .dp-warn{color:#d35400;font-size:.95rem;margin-top:4px}
 .dp-table{width:100%;border-collapse:collapse}
-.dp-table th,.dp-table td{padding:6px 4px;border-bottom:1px solid rgba(128,128,128,.25);text-align:left;vertical-align:top}
+.dp-table th,.dp-table td{padding:7px 4px;border-bottom:1px solid rgba(128,128,128,.25);text-align:left;vertical-align:top}
+.dp-table td.dp-num{text-align:right}
+.dp-total td{border-top:2px solid rgba(128,128,128,.5);font-size:1.05rem}
+.dp-net td{border-top:2px solid rgba(128,128,128,.5);font-size:1.3rem;color:#1565c0}
+.dp-neg,.dp-net.dp-neg td{color:#c62828}
+[data-theme=dark] .dp-net td{color:#64b5f6}
+[data-theme=dark] .dp-neg,[data-theme=dark] .dp-net.dp-neg td{color:#ef9a9a}
+.dp-ok,.dp-info,.dp-bad{border-radius:10px;padding:10px 12px;margin:10px 0;font-weight:600}
+.dp-ok{background:rgba(46,125,50,.15)}
+.dp-info{background:rgba(21,101,192,.12)}
+.dp-bad{background:rgba(198,40,40,.15);color:#c62828}
 .dp-void td{opacity:.5;text-decoration:line-through}
 .dp-form label{display:block;margin-top:10px;font-weight:600}
-.dp-form input,.dp-form textarea{width:100%;box-sizing:border-box;padding:8px;font-size:1rem;margin-top:4px}
+.dp-form input,.dp-form textarea,.dp-form select{width:100%;box-sizing:border-box;padding:8px;font-size:1rem;margin-top:4px}
 .dp-btn{padding:6px 12px;border-radius:8px;border:1px solid rgba(128,128,128,.5);cursor:pointer;font-size:.95rem;background:transparent;color:inherit;margin:2px 0}
+.dp-del{color:#c62828;border-color:#ef9a9a}
 .dp-btn-main{display:block;width:100%;margin-top:14px;padding:12px;background:#1e88e5;color:#fff;border:none;border-radius:8px;font-size:1.05rem;font-weight:700;cursor:pointer}
 .dp-btn-main:disabled{opacity:.5}
-#dpPreview{display:none;max-width:100%;max-height:320px;margin-top:8px;border-radius:8px}
+.dp-prev{display:none;max-width:100%;max-height:320px;margin-top:8px;border-radius:8px}
 #dpOverlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;align-items:center;justify-content:center;padding:12px;cursor:pointer}
 #dpOverlay img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
@@ -36,227 +46,363 @@
 <body>
 <div class="dp-wrap" id="dpApp">
   <p><a href="javascript:history.back()">← ย้อนกลับ</a></p>
-  <h1>นำเงินสดฝากธนาคาร</h1>
+  <h1>ปิดยอดประจำเดือน และนำเงินฝาก</h1>
 
   <div class="dp-card">
-    <div>เงินสดที่ยังไม่ได้นำฝาก</div>
-    <div class="dp-big"><span id="dpCash">–</span> บาท</div>
-    <table class="dp-table">
-      <thead><tr>
-        <th><input type="checkbox" id="dpAll" checked></th>
-        <th>วันที่</th><th>ที่มา</th><th class="dp-num">ยอด</th>
-      </tr></thead>
-      <tbody id="dpList"><tr><td colspan="4" class="dp-muted">กำลังโหลด…</td></tr></tbody>
-    </table>
-    <p>ยอดที่เลือก: <b id="dpSel">0.00</b> บาท</p>
+    <label>เดือน <select id="dpMonth"></select></label>
+    <div id="dpState"></div>
+    <table class="dp-table"><tbody id="dpSum"></tbody></table>
   </div>
 
   <div class="dp-card">
+    <h2>รายจ่ายของเดือน (นับตามวันที่จ่ายจริง)</h2>
+    <table class="dp-table">
+      <thead><tr><th>วันที่</th><th>รายการ</th><th class="dp-num">ยอด</th><th></th></tr></thead>
+      <tbody id="exList"></tbody>
+    </table>
+    <p id="exLocked" class="dp-muted" hidden>เดือนนี้ปิดยอดแล้ว เพิ่มหรือลบรายจ่ายไม่ได้</p>
+    <form id="exForm" class="dp-form">
+      <h3>➕ เพิ่มรายจ่าย</h3>
+      <label>ประเภท
+        <select id="exCat">
+          <option value="maintenance">🔧 ค่าซ่อมบำรุง</option>
+          <option value="electricity">⚡ ค่าไฟฟ้า</option>
+        </select></label>
+      <label>วันที่จ่าย <input type="date" id="exDate" required></label>
+      <label>จำนวนเงิน (บาท) <input type="number" id="exAmount" step="0.01" min="0.01" inputmode="decimal" required></label>
+      <label>รายละเอียด <input id="exNote" placeholder="เช่น ซื้อข้อต่อท่อ 2 ตัว / ค่าไฟปั๊มน้ำ" required></label>
+      <label>รูปใบเสร็จ (ถ้ามี) <input type="file" id="exSlip" accept="image/*"></label>
+      <img id="exPreview" class="dp-prev" alt="ตัวอย่างใบเสร็จ">
+      <button type="submit" id="exSave" class="dp-btn-main">💾 บันทึกรายจ่าย</button>
+    </form>
+  </div>
+
+  <div class="dp-card" id="dpFormCard" hidden>
+    <h2 id="dpFormTitle">บันทึกการนำฝาก</h2>
     <form id="dpForm" class="dp-form">
-      <label>วันที่ฝาก <input type="date" id="dpDate" required></label>
-      <label>ยอดฝากตามสลิป (บาท) <input type="number" id="dpAmount" step="0.01" min="0.01" inputmode="decimal" required></label>
+      <label>วันที่ฝาก / ถอน <input type="date" id="dpDate" required></label>
+      <label><span id="dpAmtLabel">ยอดฝากตามสลิป (บาท)</span>
+        <input type="number" id="dpAmount" step="0.01" min="0.01" inputmode="decimal" required></label>
       <div id="dpDiff" class="dp-warn"></div>
       <label>ธนาคาร <input id="dpBank" placeholder="เช่น ธ.ก.ส. สาขา…"></label>
       <label>เลขบัญชี <input id="dpAcct" inputmode="numeric"></label>
-      <label>รูปสลิป <input type="file" id="dpSlip" accept="image/*" required></label>
-      <img id="dpPreview" alt="ตัวอย่างสลิป">
-      <label>หมายเหตุ <textarea id="dpNote" rows="2" placeholder="จำเป็นต้องกรอก ถ้ายอดฝากไม่ตรงกับยอดที่เลือก"></textarea></label>
-      <button type="submit" id="dpSave" class="dp-btn-main">บันทึกการฝากเงิน</button>
+      <label>รูปสลิป <input type="file" id="dpSlip" accept="image/*"></label>
+      <img id="dpPreview" class="dp-prev" alt="ตัวอย่างสลิป">
+      <label>หมายเหตุ <textarea id="dpNote" rows="2" placeholder="จำเป็นต้องกรอก ถ้ายอดตามสลิปไม่ตรงกับยอดที่คำนวณ"></textarea></label>
+      <button type="submit" id="dpSave" class="dp-btn-main">ปิดยอดและบันทึกการฝากเงิน</button>
     </form>
   </div>
 
   <div class="dp-card">
-    <h2>ประวัติการฝาก (50 รายการล่าสุด)</h2>
+    <h2>ประวัติการปิดยอด (50 รายการล่าสุด)</h2>
     <table class="dp-table">
-      <thead><tr><th>วันที่ฝาก</th><th class="dp-num">ยอด</th><th>รายละเอียด</th><th></th></tr></thead>
+      <thead><tr><th>เดือน / วันที่</th><th class="dp-num">ยอด</th><th>รายละเอียด</th><th></th></tr></thead>
       <tbody id="dpHist"></tbody>
     </table>
   </div>
 </div>
 
-<div id="dpOverlay" title="แตะเพื่อปิด"><img id="dpOverlayImg" alt="สลิป"></div>
+<div id="dpOverlay" title="แตะเพื่อปิด"><img id="dpOverlayImg" alt="รูปสลิป"></div>
 
 <script>
-(() => {
-  const el = id => document.getElementById(id);
-  const money = n => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const safe = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-  const todayTH = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
-  const thDate = d => d ? new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '-';
+(function () {
+  var el = function (id) { return document.getElementById(id); };
+  function money(n) { return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function safe(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function todayTH() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }); }
+  function thDate(d) { return d ? new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '-'; }
+  var TH_M = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+              'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+  var CAT = { maintenance: '🔧 ค่าซ่อมบำรุง', electricity: '⚡ ค่าไฟฟ้า' };
+  function monthLabel(v) { return TH_M[Number(v.slice(5, 7)) - 1] + ' ' + (Number(v.slice(0, 4)) + 543); }
+  function thisMonth() { return todayTH().slice(0, 8) + '01'; }
+  function isEnded(v) { return v < thisMonth(); }
+  function lastDay(v) {
+    var d = new Date(Date.UTC(Number(v.slice(0, 4)), Number(v.slice(5, 7)), 0));
+    return v.slice(0, 8) + pad(d.getUTCDate());
+  }
 
-  let isAdmin = false, list = [], selSum = 0, slipBlob = null, amountTouched = false;
+  var isAdmin = false, S = null, month = '', slipBlob = null, exBlob = null, amountTouched = false;
+
+  function fillMonths() {
+    var t = todayTH(), y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7)), html = '';
+    for (var i = 0; i < 13; i++) {
+      var yy = y, mm = m - i;
+      while (mm < 1) { mm += 12; yy--; }
+      var v = yy + '-' + pad(mm) + '-01';
+      html += '<option value="' + v + '">' + monthLabel(v) + (i === 0 ? ' (เดือนนี้)' : '') + '</option>';
+    }
+    el('dpMonth').innerHTML = html;
+    el('dpMonth').selectedIndex = 1;   // เริ่มที่เดือนก่อน ซึ่งเป็นเดือนที่ต้องปิดยอด
+  }
 
   async function init() {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) { await bigTell('กรุณาเข้าสู่ระบบก่อน'); location.href = 'index.html'; return; }
-
-    const [t, a] = await Promise.all([sb.rpc('is_treasurer'), sb.rpc('is_admin')]);
-    isAdmin = a.data === true;
-    if (!(t.data === true || isAdmin)) {
+    var ses = await sb.auth.getSession();
+    if (!ses.data.session) { await bigTell('กรุณาเข้าสู่ระบบก่อน'); location.href = 'index.html'; return; }
+    var rr = await Promise.all([sb.rpc('is_treasurer'), sb.rpc('is_admin')]);
+    isAdmin = rr[1].data === true;
+    if (!(rr[0].data === true || isAdmin)) {
       el('dpApp').innerHTML = '<div class="dp-card">หน้านี้สำหรับเหรัญญิกและผู้ดูแลระบบเท่านั้น<br><br><a href="javascript:history.back()">← ย้อนกลับ</a></div>';
       return;
     }
-
-    el('dpDate').value = todayTH();
-    el('dpDate').max = todayTH();
-    const s = await sb.from('settings').select('bank_name, bank_account_no').eq('id', 1).maybeSingle();
-    el('dpBank').value = localStorage.getItem('dp_bank') || s.data?.bank_name || '';
-    el('dpAcct').value = localStorage.getItem('dp_acct') || s.data?.bank_account_no || '';
-
-    await Promise.all([loadList(), loadHistory()]);
+    var s = await sb.from('settings').select('bank_name, bank_account_no').eq('id', 1).maybeSingle();
+    el('dpBank').value = localStorage.getItem('dp_bank') || (s.data && s.data.bank_name) || '';
+    el('dpAcct').value = localStorage.getItem('dp_acct') || (s.data && s.data.bank_account_no) || '';
+    fillMonths();
+    await Promise.all([load(), loadHistory()]);
   }
 
-  async function loadList() {
-    const { data, error } = await sb.rpc('undeposited_cash');
-    if (error) { await bigTell('โหลดรายการไม่สำเร็จ: ' + error.message); return; }
-    list = data || [];
-    el('dpList').innerHTML = list.length ? list.map((h, i) => `
-      <tr>
-        <td><input type="checkbox" class="dp-ho" value="${i}" checked></td>
-        <td>${thDate(h.happened_at)}</td>
-        <td>${safe(h.label)}<br><small class="dp-muted">${h.kind === 'self' ? 'รับเงินเอง' : 'ส่งมอบ'} · ${h.item_count || 0} ใบเสร็จ</small></td>
-        <td class="dp-num">${money(h.amount)}</td>
-      </tr>`).join('')
-      : '<tr><td colspan="4" class="dp-muted">ไม่มีเงินสดค้างฝาก</td></tr>';
-    el('dpAll').checked = true;
-    el('dpCash').textContent = money(list.reduce((s, h) => s + Number(h.amount), 0));
-    amountTouched = false;
-    recalc();
+  async function load() {
+    month = el('dpMonth').value;
+    el('dpSum').innerHTML = '<tr><td class="dp-muted">กำลังโหลด…</td></tr>';
+    var res = await Promise.all([
+      sb.rpc('month_close_summary', { p_month: month }),
+      sb.from('expenses').select('id, spent_on, category, amount, note, slip_path, created_name')
+        .gte('spent_on', month).lte('spent_on', lastDay(month)).order('spent_on').order('id')
+    ]);
+    if (res[0].error) return bigTell('โหลดยอดไม่สำเร็จ\n' + res[0].error.message);
+    if (res[1].error) return bigTell('โหลดรายจ่ายไม่สำเร็จ\n' + res[1].error.message);
+    S = (res[0].data || [])[0] || null;
+    if (!S) return bigTell('ไม่พบข้อมูลของเดือนนี้\nบัญชีนี้อาจไม่มีสิทธิ์');
+    if (S.deposit_id) {   // ปิดยอดแล้ว ใช้ตัวเลขที่บันทึกไว้ตอนปิด
+      var d = await sb.from('bank_deposits')
+        .select('kind, expected_amount, cash_total, transfer_total, treasurer_pct, treasurer_fee, admin_fee, maintenance, electricity')
+        .eq('id', S.deposit_id).maybeSingle();
+      if (d.data) {
+        ['cash_total', 'transfer_total', 'treasurer_pct', 'treasurer_fee', 'admin_fee', 'maintenance', 'electricity']
+          .forEach(function (k) { if (d.data[k] != null) S[k] = d.data[k]; });
+        S.income_total = Number(S.cash_total) + Number(S.transfer_total);
+        S.net = (d.data.kind === 'withdraw' ? -1 : 1) * Number(d.data.expected_amount);
+      }
+    }
+    renderSum(); renderExp(res[1].data || []); renderForm();
   }
 
-  const selectedRows = () => [...document.querySelectorAll('.dp-ho:checked')].map(c => list[Number(c.value)]).filter(Boolean);
+  function row(label, val, cls) {
+    return '<tr class="' + (cls || '') + '"><td>' + label + '</td><td class="dp-num">' + val + '</td></tr>';
+  }
+  function renderSum() {
+    var s = S, net = Number(s.net), h = '';
+    h += row('เงินสด (' + s.cash_count + ' ใบ)', money(s.cash_total));
+    h += row('เงินโอน / QR (' + s.transfer_count + ' ใบ)', money(s.transfer_total));
+    h += row('<b>รวมเงินค่าน้ำที่เก็บได้</b>', '<b>' + money(s.income_total) + '</b>', 'dp-total');
+    h += row('หัก ค่าดำเนินการเหรัญญิก ' + Number(s.treasurer_pct) + '%', '−' + money(s.treasurer_fee));
+    h += row('หัก ค่าดำเนินการผู้ดูแลระบบ', '−' + money(s.admin_fee));
+    h += row('หัก ค่าซ่อมบำรุง', '−' + money(s.maintenance));
+    h += row('หัก ค่าไฟฟ้า', '−' + money(s.electricity));
+    h += row('<b>' + (net >= 0 ? 'ยอดที่ต้องนำฝากธนาคาร' : 'ยอดที่ต้องถอนจากบัญชี') + '</b>',
+             '<b>' + money(Math.abs(net)) + '</b>', net >= 0 ? 'dp-net' : 'dp-net dp-neg');
+    el('dpSum').innerHTML = h;
 
-  function recalc() {
-    selSum = selectedRows().reduce((s, h) => s + Number(h.amount), 0);
-    el('dpSel').textContent = money(selSum);
-    if (!amountTouched) el('dpAmount').value = selSum ? selSum.toFixed(2) : '';
+    var st = '';
+    if (s.deposit_id) st = '<div class="dp-ok">✅ เดือนนี้ปิดยอดแล้ว ดูรายละเอียดในประวัติด้านล่าง</div>';
+    else if (!isEnded(month)) st = '<div class="dp-info">ℹ️ เดือนนี้ยังไม่จบ ตัวเลขเป็นยอดถึงวันนี้ ปิดยอดได้ตั้งแต่วันที่ 1 ของเดือนถัดไป</div>';
+    else if (Number(s.cash_outside) > 0) st = '<div class="dp-bad">⚠️ ยังมีเงินสดของเดือนนี้อยู่กับผู้เก็บเงิน ' + money(s.cash_outside) + ' บาท ต้องให้ผู้เก็บเงินส่งมอบ และเหรัญญิกกดรับก่อน จึงจะปิดยอดได้</div>';
+    else if (net === 0) st = '<div class="dp-info">ยอดสุทธิเป็น 0 ไม่ต้องฝากหรือถอน</div>';
+    el('dpState').innerHTML = st;
+  }
+
+  function renderExp(rows) {
+    var locked = !!S.deposit_id;
+    el('exList').innerHTML = rows.map(function (x) {
+      return '<tr><td>' + thDate(x.spent_on) + '</td>'
+        + '<td>' + (CAT[x.category] || safe(x.category))
+        + '<br><small class="dp-muted">' + safe(x.note) + (x.created_name ? ' · โดย ' + safe(x.created_name) : '') + '</small></td>'
+        + '<td class="dp-num">' + money(x.amount) + '</td><td>'
+        + (x.slip_path ? '<button type="button" class="dp-btn" data-slip="' + safe(x.slip_path) + '">ดูรูป</button>'
+                       : '<small class="dp-muted">ไม่มีรูป</small>')
+        + (isAdmin && !locked ? '<br><button type="button" class="dp-btn dp-del" data-del="' + x.id + '">ลบ</button>' : '')
+        + '</td></tr>';
+    }).join('') || '<tr><td colspan="4" class="dp-muted">ยังไม่มีรายจ่าย</td></tr>';
+    el('exForm').hidden = locked;
+    el('exLocked').hidden = !locked;
+    var max = isEnded(month) ? lastDay(month) : todayTH(), v = el('exDate').value;
+    el('exDate').min = month; el('exDate').max = max;
+    if (!v || v < month || v > max) el('exDate').value = max;
+  }
+
+  function renderForm() {
+    var net = Number(S.net), show = !S.deposit_id && isEnded(month) && Number(S.cash_outside) <= 0 && net !== 0;
+    el('dpFormCard').hidden = !show;
+    if (!show) return;
+    var wd = net < 0;
+    el('dpFormTitle').textContent = (wd ? 'บันทึกการถอนเงิน เดือน' : 'บันทึกการนำฝาก เดือน') + monthLabel(month);
+    el('dpAmtLabel').textContent = wd ? 'ยอดถอนตามสลิป (บาท)' : 'ยอดฝากตามสลิป (บาท)';
+    el('dpSave').textContent = wd ? 'ปิดยอดและบันทึกการถอนเงิน' : 'ปิดยอดและบันทึกการฝากเงิน';
+    el('dpDate').min = month; el('dpDate').max = todayTH();
+    if (!el('dpDate').value || el('dpDate').value < month) el('dpDate').value = todayTH();
+    if (!amountTouched) el('dpAmount').value = Math.abs(net).toFixed(2);
     checkDiff();
   }
 
   function checkDiff() {
-    const diff = Number(el('dpAmount').value || 0) - selSum;
-    el('dpDiff').textContent = Math.abs(diff) > 0.004
-      ? `ยอดฝากต่างจากยอดที่เลือก ${money(diff)} บาท กรุณาระบุหมายเหตุ` : '';
+    if (!S) return;
+    var need = Math.abs(Number(S.net)), a = Number(el('dpAmount').value || 0);
+    el('dpDiff').textContent = (a && Math.abs(a - need) > 0.004)
+      ? '⚠️ ไม่ตรงกับยอดที่คำนวณ ' + money(need) + ' บาท (ต่าง ' + money(a - need) + ') กรุณาใส่หมายเหตุ' : '';
   }
 
-  async function shrink(file) {
-    try {
-      const bmp = await createImageBitmap(file);
-      const r = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(bmp.width * r); c.height = Math.round(bmp.height * r);
-      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-      const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
-      return blob || file;
-    } catch { return file; }
+  function shrink(file) {
+    return new Promise(function (ok, bad) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? ok(b) : bad(new Error('ย่อรูปไม่สำเร็จ')); }, 'image/jpeg', 0.8);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); bad(new Error('เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น')); };
+      img.src = url;
+    });
   }
+  function pickImage(input, preview, set) {
+    input.addEventListener('change', async function () {
+      var f = input.files && input.files[0];
+      if (!f) { set(null); preview.style.display = 'none'; return; }
+      try {
+        var b = await shrink(f); set(b);
+        preview.src = URL.createObjectURL(b); preview.style.display = 'block';
+      } catch (e) { set(null); input.value = ''; preview.style.display = 'none'; await bigTell(e.message); }
+    });
+  }
+  pickImage(el('dpSlip'), el('dpPreview'), function (b) { slipBlob = b; });
+  pickImage(el('exSlip'), el('exPreview'), function (b) { exBlob = b; });
 
-  el('dpList').addEventListener('change', recalc);
-  el('dpAll').addEventListener('change', e => {
-    document.querySelectorAll('.dp-ho').forEach(c => c.checked = e.target.checked);
-    recalc();
-  });
-  el('dpAmount').addEventListener('input', () => { amountTouched = true; checkDiff(); });
-  el('dpSlip').addEventListener('change', async e => {
-    const f = e.target.files[0]; if (!f) return;
-    slipBlob = await shrink(f);
-    el('dpPreview').src = URL.createObjectURL(slipBlob);
-    el('dpPreview').style.display = 'block';
-  });
+  async function upload(folder, blob) {
+    var path = folder + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+    var up = await sb.storage.from('deposit-slips').upload(path, blob, { contentType: 'image/jpeg' });
+    if (up.error) throw up.error;
+    return path;
+  }
+  async function showSlip(path) {
+    var r = await sb.storage.from('deposit-slips').createSignedUrl(path, 300);
+    if (r.error) return bigTell('เปิดรูปไม่สำเร็จ\n' + r.error.message);
+    el('dpOverlayImg').src = r.data.signedUrl;
+    el('dpOverlay').style.display = 'flex';
+  }
+  el('dpOverlay').addEventListener('click', function () { el('dpOverlay').style.display = 'none'; el('dpOverlayImg').src = ''; });
 
-  el('dpForm').addEventListener('submit', async e => {
+  el('dpMonth').addEventListener('change', function () { amountTouched = false; el('dpNote').value = ''; load(); });
+  el('dpAmount').addEventListener('input', function () { amountTouched = true; checkDiff(); });
+
+  // เพิ่มรายจ่าย
+  el('exForm').addEventListener('submit', async function (e) {
     e.preventDefault();
-    const rows = selectedRows();
-    const hIds = rows.filter(r => r.kind === 'handover').flatMap(r => (r.ref_ids || []).map(Number));
-    const pIds = rows.filter(r => r.kind === 'self').flatMap(r => (r.ref_ids || []).map(Number));
-    const amount = Number(el('dpAmount').value);
-    const note = el('dpNote').value.trim();
-    if (!rows.length) return await bigTell('กรุณาเลือกรายการเงินสดที่นำฝาก');
-    if (!slipBlob) return await bigTell('กรุณาแนบรูปสลิป');
-    if (Math.abs(amount - selSum) > 0.004 && !note) return await bigTell('ยอดฝากไม่ตรงกับยอดที่เลือก กรุณาระบุหมายเหตุ');
-    if (!await bigAsk(`ยืนยันบันทึกการฝากเงิน ${money(amount)} บาท (${rows.length} รายการ)?`)) return;
+    var cat = el('exCat').value, d = el('exDate').value, amt = Number(el('exAmount').value), note = el('exNote').value.trim();
+    if (!(amt > 0)) return bigTell('กรุณากรอกจำนวนเงิน');
+    if (!note) return bigTell('กรุณากรอกรายละเอียด');
+    var ok = await bigAsk('บันทึกรายจ่าย ' + money(amt) + ' บาท?\n' + CAT[cat] + ' วันที่ ' + thDate(d) + '\n' + note
+      + (exBlob ? '' : '\n(ไม่มีรูปใบเสร็จ)'), { ok: '💾 บันทึก' });
+    if (!ok) return;
+    var btn = el('exSave'); btn.disabled = true;
+    try {
+      var path = exBlob ? await upload('expenses/' + d.slice(0, 7), exBlob) : null;
+      var u = await sb.auth.getUser();
+      var r = await sb.from('expenses').insert({ spent_on: d, category: cat, amount: amt, note: note, slip_path: path, created_by: u.data.user.id });
+      if (r.error) throw r.error;
+      el('exAmount').value = ''; el('exNote').value = ''; el('exSlip').value = '';
+      exBlob = null; el('exPreview').style.display = 'none';
+      if (window.toast) toast('✅ บันทึกรายจ่ายแล้ว');
+      await load();
+    } catch (err) {
+      await bigTell('บันทึกไม่สำเร็จ\n' + (err.message || err));
+    } finally { btn.disabled = false; }
+  });
 
-    const btn = el('dpSave');
+  el('exList').addEventListener('click', async function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.slip) return showSlip(b.dataset.slip);
+    if (b.dataset.del) {
+      if (!await bigAsk('ลบรายจ่ายรายการนี้?')) return;
+      var r = await sb.from('expenses').delete().eq('id', Number(b.dataset.del)).select('id');
+      if (r.error || !r.data || !r.data.length) {
+        return bigTell('ลบไม่สำเร็จ\n' + (r.error ? r.error.message : 'อาจไม่มีสิทธิ์ หรือเดือนนี้ปิดยอดแล้ว'));
+      }
+      await load();
+    }
+  });
+
+  // ปิดยอดและบันทึกการฝากหรือถอน
+  el('dpForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    if (!S) return;
+    var wd = Number(S.net) < 0, need = Math.abs(Number(S.net));
+    var amount = Number(el('dpAmount').value), note = el('dpNote').value.trim(), d = el('dpDate').value;
+    if (!(amount > 0)) return bigTell('กรุณากรอกยอดตามสลิป');
+    if (!slipBlob) return bigTell('กรุณาแนบรูปสลิป');
+    if (Math.abs(amount - need) > 0.004 && !note) return bigTell('ยอดตามสลิปไม่ตรงกับยอดที่คำนวณ\nกรุณาระบุหมายเหตุ');
+    var ok = await bigAsk('ปิดยอดเดือน' + monthLabel(month) + '?\n' + (wd ? 'ถอนเงิน ' : 'ฝากเงิน ') + money(amount)
+      + ' บาท วันที่ ' + thDate(d) + '\n\nหลังปิดยอดแล้ว จะเพิ่มหรือลบรายจ่าย และยกเลิกใบเสร็จของเดือนนี้ไม่ได้', { ok: '✓ ปิดยอด' });
+    if (!ok) return;
+    var btn = el('dpSave'), old = btn.textContent;
     btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
     try {
-      const d = el('dpDate').value;
-      const type = slipBlob.type || 'image/jpeg';
-      const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg';
-      const path = `${d.slice(0, 7)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-
-      const up = await sb.storage.from('deposit-slips').upload(path, slipBlob, { contentType: type });
-      if (up.error) throw up.error;
-
-      const { error } = await sb.rpc('create_bank_deposit', {
-        p_handover_ids: hIds, p_payment_ids: pIds,
-        p_amount: amount, p_deposit_date: d, p_slip_path: path,
+      var path = await upload(d.slice(0, 7), slipBlob);
+      var r = await sb.rpc('create_month_deposit', {
+        p_month: month, p_amount: amount, p_deposit_date: d, p_slip_path: path,
         p_bank_name: el('dpBank').value.trim() || null,
         p_account_no: el('dpAcct').value.trim() || null,
         p_note: note || null
       });
-      if (error) throw error;
-
+      if (r.error) throw r.error;
       localStorage.setItem('dp_bank', el('dpBank').value.trim());
       localStorage.setItem('dp_acct', el('dpAcct').value.trim());
-      await bigTell('บันทึกการฝากเงินเรียบร้อย');
+      await bigTell('✅ ปิดยอดเดือน' + monthLabel(month) + ' เรียบร้อย');
       el('dpNote').value = ''; el('dpSlip').value = ''; slipBlob = null;
-      el('dpPreview').style.display = 'none';
-      await Promise.all([loadList(), loadHistory()]);
+      el('dpPreview').style.display = 'none'; amountTouched = false;
+      await Promise.all([load(), loadHistory()]);
     } catch (err) {
-      await bigTell('บันทึกไม่สำเร็จ: ' + (err.message || err));
-    } finally {
-      btn.disabled = false; btn.textContent = 'บันทึกการฝากเงิน';
-    }
+      await bigTell('บันทึกไม่สำเร็จ\n' + (err.message || err));
+    } finally { btn.disabled = false; btn.textContent = old; }
   });
 
   async function loadHistory() {
-    const { data, error } = await sb.from('bank_deposits')
-      .select('id, deposit_date, amount, expected_amount, handover_ids, payment_ids, bank_name, slip_path, note, status, void_reason, created_name')
+    var r = await sb.from('bank_deposits')
+      .select('id, period, kind, deposit_date, amount, cash_total, transfer_total, treasurer_fee, admin_fee, maintenance, electricity, bank_name, slip_path, note, status, void_reason, created_name')
       .order('deposit_date', { ascending: false }).order('id', { ascending: false }).limit(50);
-    if (error) { await bigTell('โหลดประวัติไม่สำเร็จ: ' + error.message); return; }
-    el('dpHist').innerHTML = (data || []).map(d => {
-      const nH = (d.handover_ids || []).length, nP = (d.payment_ids || []).length;
-      const parts = [];
-      if (nH) parts.push(nH + ' ส่งมอบ');
-      if (nP) parts.push(nP + ' ใบเสร็จรับเอง');
-      return `
-      <tr class="${d.status === 'void' ? 'dp-void' : ''}">
-        <td>${thDate(d.deposit_date)}</td>
-        <td class="dp-num">${money(d.amount)}<br><small class="dp-muted">${parts.join(', ')}</small></td>
-        <td>${safe(d.bank_name || '')}
-            ${d.created_name ? `<br><small class="dp-muted">โดย ${safe(d.created_name)}</small>` : ''}
-            ${d.note ? `<br><small class="dp-muted">หมายเหตุ: ${safe(d.note)}</small>` : ''}
-            ${d.status === 'void' ? `<br><small>ยกเลิกแล้ว: ${safe(d.void_reason)}</small>` : ''}</td>
-        <td>
-          ${d.slip_path === 'opening-balance'
-            ? '<small class="dp-muted">ยอดยกมา</small>'
-            : `<button class="dp-btn" data-slip="${safe(d.slip_path)}">ดูสลิป</button>`}
-          ${isAdmin && d.status === 'recorded' ? `<br><button class="dp-btn" data-void="${d.id}">ยกเลิก</button>` : ''}
-        </td>
-      </tr>`;
+    if (r.error) return bigTell('โหลดประวัติไม่สำเร็จ\n' + r.error.message);
+    el('dpHist').innerHTML = (r.data || []).map(function (d) {
+      var wd = d.kind === 'withdraw', det = '';
+      if (d.period) det = 'รับ ' + money(Number(d.cash_total) + Number(d.transfer_total))
+        + ' · เหรัญญิก ' + money(d.treasurer_fee) + ' · ผู้ดูแล ' + money(d.admin_fee)
+        + ' · ซ่อม ' + money(d.maintenance) + ' · ไฟ ' + money(d.electricity);
+      return '<tr class="' + (d.status === 'void' ? 'dp-void' : '') + '">'
+        + '<td>' + (d.period ? '<b>' + monthLabel(d.period) + '</b><br>' : '')
+        + '<small>' + (wd ? 'ถอน ' : 'ฝาก ') + thDate(d.deposit_date) + '</small></td>'
+        + '<td class="dp-num' + (wd ? ' dp-neg' : '') + '">' + (wd ? '−' : '') + money(d.amount) + '</td>'
+        + '<td>' + safe(d.bank_name || '')
+        + (det ? '<br><small class="dp-muted">' + det + '</small>' : '')
+        + (d.created_name ? '<br><small class="dp-muted">โดย ' + safe(d.created_name) + '</small>' : '')
+        + (d.note ? '<br><small class="dp-muted">หมายเหตุ: ' + safe(d.note) + '</small>' : '')
+        + (d.status === 'void' ? '<br><small>ยกเลิกแล้ว: ' + safe(d.void_reason) + '</small>' : '')
+        + '</td><td>'
+        + (d.slip_path === 'opening-balance' ? '<small class="dp-muted">ยอดยกมา</small>'
+           : '<button type="button" class="dp-btn" data-slip="' + safe(d.slip_path) + '">ดูสลิป</button>')
+        + (isAdmin && d.status === 'recorded' ? '<br><button type="button" class="dp-btn dp-del" data-void="' + d.id + '">ยกเลิก</button>' : '')
+        + '</td></tr>';
     }).join('') || '<tr><td colspan="4" class="dp-muted">ยังไม่มีรายการ</td></tr>';
   }
 
-  el('dpHist').addEventListener('click', async e => {
-    const slip = e.target.dataset.slip, vid = e.target.dataset.void;
-    if (slip) {
-      const { data, error } = await sb.storage.from('deposit-slips').createSignedUrl(slip, 300);
-      if (error) return await bigTell('เปิดสลิปไม่ได้: ' + error.message);
-      el('dpOverlayImg').src = data.signedUrl;
-      el('dpOverlay').style.display = 'flex';
+  el('dpHist').addEventListener('click', async function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.slip) return showSlip(b.dataset.slip);
+    if (b.dataset.void) {
+      var reason = await bigText('ยกเลิกการปิดยอดรายการนี้?\nเดือนนั้นจะกลับมาเพิ่มหรือลบรายจ่ายได้ แล้วต้องปิดยอดใหม่',
+        { placeholder: 'เหตุผลที่ยกเลิก', ok: 'ยืนยันยกเลิกรายการ', cancel: 'กลับ', danger: true, icon: '⚠️' });
+      if (reason === null) return;
+      if (!reason.trim()) return bigTell('กรุณาระบุเหตุผลที่ยกเลิก');
+      var r = await sb.rpc('void_bank_deposit', { p_id: Number(b.dataset.void), p_reason: reason.trim() });
+      if (r.error) return bigTell('ยกเลิกไม่สำเร็จ\n' + r.error.message);
+      await bigTell('ยกเลิกรายการแล้ว');
+      await Promise.all([load(), loadHistory()]);
     }
-    if (vid) {
-      const reason = prompt('เหตุผลที่ยกเลิกรายการฝากนี้');
-      if (!reason) return;
-      const { error } = await sb.rpc('void_bank_deposit', { p_id: Number(vid), p_reason: reason });
-      if (error) return await bigTell('ยกเลิกไม่สำเร็จ: ' + error.message);
-      await Promise.all([loadList(), loadHistory()]);
-    }
-  });
-
-  el('dpOverlay').addEventListener('click', () => {
-    el('dpOverlay').style.display = 'none';
-    el('dpOverlayImg').src = '';
   });
 
   init();
