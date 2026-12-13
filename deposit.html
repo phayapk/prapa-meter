@@ -2,6 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ปิดยอดและนำเงินฝาก</title>
 <script src="theme.js"></script>
@@ -39,6 +40,8 @@
 .dp-btn-main{display:block;width:100%;margin-top:14px;padding:12px;background:#1e88e5;color:#fff;border:none;border-radius:8px;font-size:1.05rem;font-weight:700;cursor:pointer}
 .dp-btn-main:disabled{opacity:.5}
 .dp-prev{display:none;max-width:100%;max-height:320px;margin-top:8px;border-radius:8px}
+.dp-form label.dp-file{display:inline-block;margin:6px 10px 0 0;font-weight:700;padding:10px 16px;font-size:1rem}
+.dp-file-row{margin-top:10px}
 #dpOverlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;align-items:center;justify-content:center;padding:12px;cursor:pointer}
 #dpOverlay img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
@@ -61,7 +64,7 @@
       <tbody id="exList"></tbody>
     </table>
     <p id="exLocked" class="dp-muted" hidden>เดือนนี้ปิดยอดแล้ว เพิ่มหรือลบรายจ่ายไม่ได้</p>
-    <form id="exForm" class="dp-form">
+    <form id="exForm" class="dp-form" novalidate>
       <h3>➕ เพิ่มรายจ่าย</h3>
       <label>ประเภท
         <select id="exCat">
@@ -71,7 +74,9 @@
       <label>วันที่จ่าย <input type="date" id="exDate" required></label>
       <label>จำนวนเงิน (บาท) <input type="number" id="exAmount" step="0.01" min="0.01" inputmode="decimal" required></label>
       <label>รายละเอียด <input id="exNote" placeholder="เช่น ซื้อข้อต่อท่อ 2 ตัว / ค่าไฟปั๊มน้ำ" required></label>
-      <label>รูปใบเสร็จ (ถ้ามี) <input type="file" id="exSlip" accept="image/*"></label>
+      <div class="dp-file-row"><b>รูปใบเสร็จ (ถ้ามี)</b><br>
+        <label class="dp-btn dp-file">📷 เลือกรูป<input type="file" id="exSlip" accept="image/*" hidden></label>
+        <span id="exSlipName" class="dp-muted">ยังไม่ได้เลือกรูป</span></div>
       <img id="exPreview" class="dp-prev" alt="ตัวอย่างใบเสร็จ">
       <button type="submit" id="exSave" class="dp-btn-main">💾 บันทึกรายจ่าย</button>
     </form>
@@ -79,14 +84,16 @@
 
   <div class="dp-card" id="dpFormCard" hidden>
     <h2 id="dpFormTitle">บันทึกการนำฝาก</h2>
-    <form id="dpForm" class="dp-form">
+    <form id="dpForm" class="dp-form" novalidate>
       <label>วันที่ฝาก / ถอน <input type="date" id="dpDate" required></label>
       <label><span id="dpAmtLabel">ยอดฝากตามสลิป (บาท)</span>
         <input type="number" id="dpAmount" step="0.01" min="0.01" inputmode="decimal" required></label>
       <div id="dpDiff" class="dp-warn"></div>
       <label>ธนาคาร <input id="dpBank" placeholder="เช่น ธ.ก.ส. สาขา…"></label>
       <label>เลขบัญชี <input id="dpAcct" inputmode="numeric"></label>
-      <label>รูปสลิป <input type="file" id="dpSlip" accept="image/*"></label>
+      <div class="dp-file-row"><b>รูปสลิป</b><br>
+        <label class="dp-btn dp-file">📷 เลือกรูป<input type="file" id="dpSlip" accept="image/*" hidden></label>
+        <span id="dpSlipName" class="dp-muted">ยังไม่ได้เลือกรูป</span></div>
       <img id="dpPreview" class="dp-prev" alt="ตัวอย่างสลิป">
       <label>หมายเหตุ <textarea id="dpNote" rows="2" placeholder="จำเป็นต้องกรอก ถ้ายอดตามสลิปไม่ตรงกับยอดที่คำนวณ"></textarea></label>
       <button type="submit" id="dpSave" class="dp-btn-main">ปิดยอดและบันทึกการฝากเงิน</button>
@@ -262,18 +269,20 @@
       img.src = url;
     });
   }
-  function pickImage(input, preview, set) {
+  function pickImage(input, preview, nameEl, set) {
+    function reset() { set(null); input.value = ''; preview.style.display = 'none'; nameEl.textContent = 'ยังไม่ได้เลือกรูป'; }
     input.addEventListener('change', async function () {
       var f = input.files && input.files[0];
-      if (!f) { set(null); preview.style.display = 'none'; return; }
+      if (!f) return reset();
       try {
         var b = await shrink(f); set(b);
         preview.src = URL.createObjectURL(b); preview.style.display = 'block';
-      } catch (e) { set(null); input.value = ''; preview.style.display = 'none'; await bigTell(e.message); }
+        nameEl.textContent = '✓ ' + f.name;
+      } catch (e) { reset(); await bigTell(e.message); }
     });
   }
-  pickImage(el('dpSlip'), el('dpPreview'), function (b) { slipBlob = b; });
-  pickImage(el('exSlip'), el('exPreview'), function (b) { exBlob = b; });
+  pickImage(el('dpSlip'), el('dpPreview'), el('dpSlipName'), function (b) { slipBlob = b; });
+  pickImage(el('exSlip'), el('exPreview'), el('exSlipName'), function (b) { exBlob = b; });
 
   async function upload(folder, blob) {
     var path = folder + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
@@ -296,6 +305,7 @@
   el('exForm').addEventListener('submit', async function (e) {
     e.preventDefault();
     var cat = el('exCat').value, d = el('exDate').value, amt = Number(el('exAmount').value), note = el('exNote').value.trim();
+    if (!d) return bigTell('กรุณาเลือกวันที่จ่าย');
     if (!(amt > 0)) return bigTell('กรุณากรอกจำนวนเงิน');
     if (!note) return bigTell('กรุณากรอกรายละเอียด');
     var ok = await bigAsk('บันทึกรายจ่าย ' + money(amt) + ' บาท?\n' + CAT[cat] + ' วันที่ ' + thDate(d) + '\n' + note
@@ -308,7 +318,7 @@
       var r = await sb.from('expenses').insert({ spent_on: d, category: cat, amount: amt, note: note, slip_path: path, created_by: u.data.user.id });
       if (r.error) throw r.error;
       el('exAmount').value = ''; el('exNote').value = ''; el('exSlip').value = '';
-      exBlob = null; el('exPreview').style.display = 'none';
+      exBlob = null; el('exPreview').style.display = 'none'; el('exSlipName').textContent = 'ยังไม่ได้เลือกรูป';
       if (window.toast) toast('✅ บันทึกรายจ่ายแล้ว');
       await load();
     } catch (err) {
@@ -335,6 +345,7 @@
     if (!S) return;
     var wd = Number(S.net) < 0, need = Math.abs(Number(S.net));
     var amount = Number(el('dpAmount').value), note = el('dpNote').value.trim(), d = el('dpDate').value;
+    if (!d) return bigTell('กรุณาเลือกวันที่ฝากหรือถอน');
     if (!(amount > 0)) return bigTell('กรุณากรอกยอดตามสลิป');
     if (!slipBlob) return bigTell('กรุณาแนบรูปสลิป');
     if (Math.abs(amount - need) > 0.004 && !note) return bigTell('ยอดตามสลิปไม่ตรงกับยอดที่คำนวณ\nกรุณาระบุหมายเหตุ');
@@ -355,7 +366,7 @@
       localStorage.setItem('dp_bank', el('dpBank').value.trim());
       localStorage.setItem('dp_acct', el('dpAcct').value.trim());
       await bigTell('✅ ปิดยอดเดือน' + monthLabel(month) + ' เรียบร้อย');
-      el('dpNote').value = ''; el('dpSlip').value = ''; slipBlob = null;
+      el('dpNote').value = ''; el('dpSlip').value = ''; slipBlob = null; el('dpSlipName').textContent = 'ยังไม่ได้เลือกรูป';
       el('dpPreview').style.display = 'none'; amountTouched = false;
       await Promise.all([load(), loadHistory()]);
     } catch (err) {
