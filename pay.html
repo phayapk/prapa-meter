@@ -59,6 +59,7 @@
 
 <script>
 let ROLE = '', ST = {}, UNPAID = [], busy = false, qrBill = null, qrUse = 'phone', TAB = 'unpaid', IS_TRES = false;
+let HO_LIST = [];
 const HO_TXT = { pending: 'รอเหรัญญิกยืนยัน', confirmed: 'เหรัญญิกรับแล้ว', rejected: 'เหรัญญิกไม่รับ' };
 
 (async () => {
@@ -195,12 +196,13 @@ $('#todayList').onclick = async e => {
 // ---------- ส่งมอบเงินสด ----------
 async function refreshCashBadge() {
   let n = 0;
-  if (IS_TRES) {
+  if (IS_TRES || ROLE === 'admin') {
     const { count } = await sb.from('cash_handovers').select('id', { count: 'exact', head: true }).eq('status', 'pending');
-    n = count || 0;
-  } else {
+    n += count || 0;
+  }
+  if (!IS_TRES) {
     const { data } = await sb.rpc('my_cash');
-    n = data && data[0] ? Number(data[0].payment_count) : 0;
+    n += data && data[0] ? Number(data[0].payment_count) : 0;
   }
   const c = $('#cC'); if (c) c.textContent = n ? '(' + n + ')' : '';
 }
@@ -215,6 +217,15 @@ async function loadCash() {
   const c = (mc.data && mc.data[0]) || { payment_count: 0, amount: 0 };
   const L = ho.data || [], pend = L.filter(h => h.status === 'pending');
   const total = A => A.reduce((s, h) => s + Number(h.amount), 0);
+  HO_LIST = L;
+
+  const adminPend = (!IS_TRES && ROLE === 'admin' && pend.length)
+    ? `<div class="card"><h2>📥 รอยืนยันรับเงิน</h2>
+        <div class="kpis" style="grid-template-columns:1fr 1fr">
+          <div><small>รอยืนยัน</small><b>${pend.length} ครั้ง</b></div>
+          <div><small>ยอดรวม</small><b>${money(total(pend))}</b></div></div>
+        <p class="muted small">แอดมินกดยืนยันแทนเหรัญญิกได้ ระบบจะบันทึกชื่อผู้ยืนยันไว้</p></div>`
+    : '';
 
   $('#cashBox').innerHTML = IS_TRES
     ? `<div class="card"><h2>💼 เหรัญญิก</h2>
@@ -222,7 +233,7 @@ async function loadCash() {
           <div><small>รอคุณยืนยัน ${pend.length} ครั้ง</small><b>${money(total(pend))}</b></div>
           <div><small>เงินสดที่คุณรับเอง ${c.payment_count} ราย</small><b>${money(c.amount)}</b></div></div>
         <p class="muted small">นับเงินให้ครบตามยอดก่อนกด "รับเงินครบแล้ว"</p></div>`
-    : `<div class="card"><h2>💵 เงินสดที่ถืออยู่ (ยังไม่ส่ง)</h2>
+    : adminPend + `<div class="card"><h2>💵 เงินสดที่ถืออยู่ (ยังไม่ส่ง)</h2>
         <div class="amt" style="font-size:34px;text-align:center">${money(c.amount)} บาท</div>
         <div class="muted" style="text-align:center">${c.payment_count} รายการ</div>
         <div class="btn-row"><button class="btn ok lg" id="btnHand" ${Number(c.payment_count) ? '' : 'disabled'}>🤝 ส่งเงินให้เหรัญญิก</button></div>
@@ -236,12 +247,18 @@ async function loadCash() {
 }
 
 function hoCard(h) {
-  const act = IS_TRES && h.status === 'pending';
+  const act = (IS_TRES || ROLE === 'admin') && h.status === 'pending';
+  const byAdmin = h.decided_role === 'admin';
+  const stTxt = h.status === 'pending' ? 'รอยืนยันรับเงิน'
+    : h.status === 'confirmed' ? (byAdmin ? 'แอดมินยืนยันรับแล้ว' : 'เหรัญญิกรับแล้ว')
+    : (byAdmin ? 'แอดมินไม่รับ' : 'เหรัญญิกไม่รับ');
+  const who = esc(h.decided_name || '-')
+    + (byAdmin ? ' (แอดมิน)' : h.decided_role === 'treasurer' ? ' (เหรัญญิก)' : '');
   return `<div class="card item"><div class="top"><div>
       <div class="nm">${esc(h.from_name || '-')}</div>
       <div class="muted small">ส่งเมื่อ ${thDateTime(h.created_at)} · ${h.payment_count} รายการ</div>
-      <span class="badge b-${h.status}">${HO_TXT[h.status]}</span>
-      ${h.decided_at ? `<div class="muted small">${h.status === 'confirmed' ? 'รับโดย' : 'ตรวจโดย'} ${esc(h.decided_name || '-')} · ${thDateTime(h.decided_at)}</div>` : ''}
+      <span class="badge b-${h.status}">${stTxt}</span>
+      ${h.decided_at ? `<div class="muted small">${h.status === 'confirmed' ? 'รับโดย' : 'ตรวจโดย'} ${who} · ${thDateTime(h.decided_at)}</div>` : ''}
       ${h.note ? `<div class="small">หมายเหตุ: ${esc(h.note)}</div>` : ''}
     </div><div class="amt">${money(h.amount)}</div></div>
     <div class="items" id="it${h.id}" style="display:none"></div>
@@ -277,12 +294,27 @@ async function handover(c) {
 }
 
 async function decide(id, accept) {
+  if (busy) return;
+  const h = HO_LIST.find(x => x.id === id) || {};
+  const asAdmin = !IS_TRES && ROLE === 'admin';
+  const info = `จาก: ${h.from_name || '-'}\n${h.payment_count ?? '-'} รายการ\nรวม ${money(h.amount || 0)} บาท`;
   let note = null;
-  if (accept) { if (!await bigAsk('ยืนยันว่านับเงินครบตามยอดแล้ว?')) return; }
-  else { note = await bigText('เหตุผลที่ไม่รับ (เช่น เงินขาด 20 บาท)'); if (!note || !note.trim()) return; }
-  const { error } = await sb.rpc('decide_handover', { p_id: id, p_accept: accept, p_note: note });
-  if (error) return toast('ไม่สำเร็จ: ' + error.message, false);
-  toast(accept ? 'รับเงินแล้ว' : 'ไม่รับ รายการคืนกลับให้ผู้ส่งแล้ว'); loadCash();
+  if (accept) {
+    const msg = asAdmin
+      ? `ยืนยันรับเงินแทนเหรัญญิก\n\n${info}\n\nระบบจะบันทึกว่าแอดมินเป็นผู้ยืนยัน`
+      : `ยืนยันว่านับเงินครบตามยอดแล้ว?\n\n${info}`;
+    if (!await bigAsk(msg)) return;
+  } else {
+    note = await bigText('เหตุผลที่ไม่รับ (เช่น เงินขาด 20 บาท)');
+    if (!note || !note.trim()) return;
+  }
+  busy = true;
+  try {
+    const { error } = await sb.rpc('decide_handover', { p_id: id, p_accept: accept, p_note: note });
+    if (error) return toast('ไม่สำเร็จ: ' + error.message, false);
+    toast(accept ? 'รับเงินแล้ว' : 'ไม่รับ รายการคืนกลับให้ผู้ส่งแล้ว');
+    loadCash();
+  } finally { busy = false; }
 }
 </script>
 <script>
