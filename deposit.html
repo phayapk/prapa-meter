@@ -100,6 +100,15 @@
     </form>
   </div>
 
+    <div class="dp-card" id="dpZeroCard" hidden>
+    <h2 id="dpZeroTitle">ปิดยอด</h2>
+    <p class="dp-muted">ยอดสุทธิเป็น 0 บาท จึงไม่ต้องไปธนาคารและไม่ต้องแนบสลิป กดปุ่มด้านล่างเพื่อบันทึกการปิดยอด</p>
+    <div class="dp-form">
+      <label>หมายเหตุ (ถ้ามี) <textarea id="dpZeroNote" rows="2" placeholder="เช่น รายจ่ายเท่ากับรายรับพอดี"></textarea></label>
+      <button type="button" id="dpZeroSave" class="dp-btn-main">✓ ปิดยอด (ไม่มีการฝากหรือถอน)</button>
+    </div>
+  </div>
+
   <div class="dp-card">
     <h2>ประวัติการปิดยอด (50 รายการล่าสุด)</h2>
     <table class="dp-table">
@@ -215,7 +224,7 @@
     if (s.deposit_id) st = '<div class="dp-ok">✅ เดือนนี้ปิดยอดแล้ว ดูรายละเอียดในประวัติด้านล่าง</div>';
     else if (!isEnded(month)) st = '<div class="dp-info">ℹ️ เดือนนี้ยังไม่จบ ตัวเลขเป็นยอดถึงวันนี้ ปิดยอดได้ตั้งแต่วันที่ 1 ของเดือนถัดไป</div>';
     else if (Number(s.cash_outside) > 0) st = '<div class="dp-bad">⚠️ ยังมีเงินสดของเดือนนี้อยู่กับผู้เก็บเงิน ' + money(s.cash_outside) + ' บาท ต้องให้ผู้เก็บเงินส่งมอบ และเหรัญญิกกดรับก่อน จึงจะปิดยอดได้</div>';
-    else if (net === 0) st = '<div class="dp-info">ยอดสุทธิเป็น 0 ไม่ต้องฝากหรือถอน</div>';
+    else if (Math.abs(net) < 0.005) st = '<div class="dp-info">ยอดสุทธิเป็น 0 ไม่ต้องฝากหรือถอน กดปุ่ม "ปิดยอด" ด้านล่างได้เลย ไม่ต้องแนบสลิป</div>';
     if (!s.deposit_id && isEnded(month)) {
       var c = cutoff(month), late = todayTH() > c;
       st += '<div class="' + (late ? 'dp-bad' : 'dp-info') + '">' + (late
@@ -245,8 +254,12 @@
   }
 
   function renderForm() {
-    var net = Number(S.net), show = !S.deposit_id && isEnded(month) && Number(S.cash_outside) <= 0 && net !== 0;
+    var net = Number(S.net), zero = Math.abs(net) < 0.005;
+    var can = !S.deposit_id && isEnded(month) && Number(S.cash_outside) <= 0;
+    var show = can && !zero;
     el('dpFormCard').hidden = !show;
+    el('dpZeroCard').hidden = !(can && zero);
+    if (can && zero) el('dpZeroTitle').textContent = 'ปิดยอดเดือน' + monthLabel(month);
     if (!show) return;
     var wd = net < 0;
     el('dpFormTitle').textContent = (wd ? 'บันทึกการถอนเงิน เดือน' : 'บันทึกการนำฝาก เดือน') + monthLabel(month);
@@ -385,6 +398,26 @@
     } finally { btn.disabled = false; btn.textContent = old; }
   });
 
+    el('dpZeroSave').addEventListener('click', async function () {
+    if (!S) return;
+    if (Math.abs(Number(S.net)) >= 0.005) return bigTell('ยอดสุทธิไม่เป็น 0\nให้ใช้ฟอร์มฝากหรือถอนเงินแทน');
+    var note = el('dpZeroNote').value.trim();
+    var ok = await bigAsk('ปิดยอดเดือน' + monthLabel(month) + '?\nยอดสุทธิ 0 บาท ไม่มีการฝากหรือถอน ไม่ต้องแนบสลิป'
+      + '\n\nหลังปิดยอดแล้ว จะเพิ่มหรือลบรายจ่าย และยกเลิกใบเสร็จของเดือนนี้ไม่ได้', { ok: '✓ ปิดยอด' });
+    if (!ok) return;
+    var btn = el('dpZeroSave'), old = btn.textContent;
+    btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+    try {
+      var r = await sb.rpc('close_month_zero', { p_month: month, p_note: note || null });
+      if (r.error) throw r.error;
+      await bigTell('✅ ปิดยอดเดือน' + monthLabel(month) + ' เรียบร้อย');
+      el('dpZeroNote').value = '';
+      await Promise.all([load(), loadHistory()]);
+    } catch (err) {
+      await bigTell('ปิดยอดไม่สำเร็จ\n' + (err.message || err));
+    } finally { btn.disabled = false; btn.textContent = old; }
+  });
+
   async function loadHistory() {
     var r = await sb.from('bank_deposits')
       .select('id, period, kind, deposit_date, amount, cash_total, transfer_total, treasurer_fee, admin_fee, maintenance, electricity, bank_name, slip_path, note, status, void_reason, created_name')
@@ -397,7 +430,7 @@
         + ' · ซ่อม ' + money(d.maintenance) + ' · ไฟ ' + money(d.electricity);
       return '<tr class="' + (d.status === 'void' ? 'dp-void' : '') + '">'
         + '<td>' + (d.period ? '<b>' + monthLabel(d.period) + '</b><br>' : '')
-        + '<small>' + (wd ? 'ถอน ' : 'ฝาก ') + thDate(d.deposit_date) + '</small></td>'
+        + '<small>' + (d.slip_path === 'no-transfer' ? 'ปิดยอด ' : wd ? 'ถอน ' : 'ฝาก ') + thDate(d.deposit_date) + '</small></td>'
         + '<td class="dp-num' + (wd ? ' dp-neg' : '') + '">' + (wd ? '−' : '') + money(d.amount) + '</td>'
         + '<td>' + safe(d.bank_name || '')
         + (det ? '<br><small class="dp-muted">' + det + '</small>' : '')
@@ -406,6 +439,7 @@
         + (d.status === 'void' ? '<br><small>ยกเลิกแล้ว: ' + safe(d.void_reason) + '</small>' : '')
         + '</td><td>'
         + (d.slip_path === 'opening-balance' ? '<small class="dp-muted">ยอดยกมา</small>'
+           : d.slip_path === 'no-transfer' ? '<small class="dp-muted">ไม่มีสลิป (ยอด 0)</small>'
            : '<button type="button" class="dp-btn" data-slip="' + safe(d.slip_path) + '">ดูสลิป</button>')
         + (isAdmin && d.status === 'recorded' ? '<br><button type="button" class="dp-btn dp-del" data-void="' + d.id + '">ยกเลิก</button>' : '')
         + '</td></tr>';
