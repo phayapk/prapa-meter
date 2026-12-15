@@ -28,7 +28,7 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="btn light" id="back" href="index.html" style="justify-self:start">← กลับ</a>
+  <a class="btn light" id="back" href="index.html" style="justify-self:start">&lt;กลับ</a>
   <h1>💰 รับเงินค่าน้ำ</h1>
   <div class="right"><button class="btn light" id="themeBtn" onclick="toggleTheme()">🌙 มืด</button><button class="btn light" id="reload">⟳</button></div>
 </header>
@@ -65,7 +65,7 @@ const HO_TXT = { pending: 'รอเหรัญญิกยืนยัน', co
 (async () => {
   const r = await requireLogin(); ROLE = r.role;
   $('#back').href = homeHref(ROLE);
-  $('#back').textContent = ROLE === 'admin' ? '← แอดมิน' : '← หน้าจด';
+  $('#back').textContent = ROLE === 'admin' ? '<แอดมิน' : '<หน้าจด';
   if (!['admin', 'staff', 'cashier'].includes(ROLE)) { $('main').innerHTML = '<div class="card">บัญชีนี้ไม่มีสิทธิ์รับเงิน</div>'; return; }
   const [s, t] = await Promise.all([sb.from('settings').select('*').eq('id', 1).single(), sb.rpc('is_treasurer')]);
   ST = s.data || {}; IS_TRES = t.data === true;

@@ -115,7 +115,10 @@ async function loadClose(ym) {
 
   let status, color;
   if (dep) {
-    status = 'ปิดยอดแล้ว: ' + (dep.kind === 'withdraw' ? 'ถอน ' : 'ฝาก ') + money(Number(dep.amount)) + ' บาท วันที่ ' + dTH(dep.deposit_date)
+    status = 'ปิดยอดแล้ว: ' + (Number(dep.amount) === 0 || dep.slip_path === 'no-transfer'
+        ? 'ไม่มีการฝากหรือถอน (ยอด 0)'
+        : (dep.kind === 'withdraw' ? 'ถอน ' : 'ฝาก ') + money(Number(dep.amount)) + ' บาท')
+      + ' วันที่ ' + dTH(dep.deposit_date)
       + (dep.bank_name ? ' · ' + dep.bank_name : '') + (dep.created_name ? ' · โดย ' + dep.created_name : '')
       + (Math.abs(Number(dep.amount) - Number(dep.expected_amount)) > 0.004 ? ' · ยอดตามสลิปไม่ตรงกับยอดคำนวณ หมายเหตุ: ' + (dep.note || '-') : '');
     color = '#2e7d32';

@@ -60,4 +60,34 @@ textarea { min-height: 72px; }
 .in { line-height: 1.7; padding: 8px 12px; }
 select.in, select { padding-right: 32px; }
 input::placeholder, textarea::placeholder { line-height: 1.7; }
+/* ===== ปุ่มแท็บและชิปที่เลือก: ให้เห็นชัดทั้งธีมสว่างและมืด ===== */
+:root { --on-pri: #fff; }
+[data-theme=dark] { --on-pri: #1a140e; }
+
+.seg button {
+  background: transparent;
+  border: 1.5px solid var(--line);
+  color: var(--mut);
+}
+.seg button:not(.on):hover { border-color: var(--gold); color: var(--ink); }
+.seg button.on {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: var(--on-pri);
+  box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+
+.chip input[type=radio], .chip input[type=checkbox] { accent-color: var(--pri); }
+.chip:has(input:checked) {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: var(--on-pri);
+  font-weight: 700;
+}
+.chip:has(input:checked) input { accent-color: var(--on-pri); }
+
+.seg button:focus-visible, .chip:has(input:focus-visible) {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
 @media print{.no-print{display:none!important}body{background:#fff!important;color:#000!important}}

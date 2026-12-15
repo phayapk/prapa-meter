@@ -48,7 +48,7 @@
 </head>
 <body>
 <div class="dp-wrap" id="dpApp">
-  <p><a href="javascript:history.back()">← ย้อนกลับ</a></p>
+  <p><a href="javascript:history.back()">&lt;ย้อนกลับ</a></p>
   <h1>ปิดยอดประจำเดือน และนำเงินฝาก</h1>
 
   <div class="dp-card">
@@ -168,7 +168,7 @@
     var rr = await Promise.all([sb.rpc('is_treasurer'), sb.rpc('is_admin')]);
     isAdmin = rr[1].data === true;
     if (!(rr[0].data === true || isAdmin)) {
-      el('dpApp').innerHTML = '<div class="dp-card">หน้านี้สำหรับเหรัญญิกและผู้ดูแลระบบเท่านั้น<br><br><a href="javascript:history.back()">← ย้อนกลับ</a></div>';
+      el('dpApp').innerHTML = '<div class="dp-card">หน้านี้สำหรับเหรัญญิกและผู้ดูแลระบบเท่านั้น<br><br><a href="javascript:history.back()">&lt;ย้อนกลับ</a></div>';
       return;
     }
     var s = await sb.from('settings').select('bank_name, bank_account_no').eq('id', 1).maybeSingle();
