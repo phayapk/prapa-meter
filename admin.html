@@ -612,7 +612,7 @@ function renderDash() {
     ? '<p class="text-gray-400 py-2">ไม่มีรายการผิดปกติ</p>'
     : `<table class="w-full text-sm">
         <thead><tr class="text-xs text-gray-500">
-          <th class="text-left py-1">บ้าน / เหตุผล</th><th class="text-right">เดือนก่อน</th>
+          <th class="text-left py-1" style="min-width:11rem">บ้าน / เหตุผล</th><th class="text-right">เดือนก่อน</th>
           <th class="text-right">เดือนนี้</th><th class="text-right">เปลี่ยน</th><th></th></tr></thead>
         <tbody>${anomalies.map(anomalyRow).join('')}</tbody></table>`;
 }
@@ -669,7 +669,7 @@ function anomalyRow(a) {
     <td class="text-right font-bold">${fmt(a.units)}</td>
     <td class="text-right">${pc}</td>
     <td class="text-right whitespace-nowrap pl-2">
-      ${photo ? `<button onclick="viewPhoto('${id}')" title="ดูรูปมิเตอร์" class="px-1 text-lg">📷</button>` : ''}
+      ${photo ? `<button onclick="viewPhoto('${id}')" title="ดูรูปมิเตอร์" class="px-1 text-lg">📷</button>` : '<span class="text-xs text-gray-400 px-1">ไม่มีรูป</span>'}
       <button onclick="openReading('${id}')" class="text-blue-600 text-xs hover:underline px-1">แก้เลข</button>
       ${a.review
         ? `<button onclick="markReviewed('${id}', false)" class="text-gray-500 text-xs hover:underline px-1">ยกเลิกผลตรวจ</button>`
