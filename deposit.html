@@ -28,6 +28,7 @@
 .dp-neg,.dp-net.dp-neg td{color:#c62828}
 [data-theme=dark] .dp-net td{color:#64b5f6}
 [data-theme=dark] .dp-neg,[data-theme=dark] .dp-net.dp-neg td{color:#ef9a9a}
+.dp-net.dp-zero td{color:inherit}
 .dp-ok,.dp-info,.dp-bad{border-radius:10px;padding:10px 12px;margin:10px 0;font-weight:600}
 .dp-ok{background:rgba(46,125,50,.15)}
 .dp-info{background:rgba(21,101,192,.12)}
@@ -48,7 +49,7 @@
 </head>
 <body>
 <div class="dp-wrap" id="dpApp">
-  <p><a href="javascript:history.back()">&lt;ย้อนกลับ</a></p>
+  <p><a id="dpBack" href="index.html">&lt;หน้าจด</a></p>
   <h1>ปิดยอดประจำเดือน และนำเงินฝาก</h1>
 
   <div class="dp-card">
@@ -167,8 +168,10 @@
     if (!ses.data.session) { await bigTell('กรุณาเข้าสู่ระบบก่อน'); location.href = 'index.html'; return; }
     var rr = await Promise.all([sb.rpc('is_treasurer'), sb.rpc('is_admin')]);
     isAdmin = rr[1].data === true;
+    var bk = el('dpBack');
+    if (bk && isAdmin) { bk.textContent = '<แอดมิน'; bk.href = 'admin.html'; }
     if (!(rr[0].data === true || isAdmin)) {
-      el('dpApp').innerHTML = '<div class="dp-card">หน้านี้สำหรับเหรัญญิกและผู้ดูแลระบบเท่านั้น<br><br><a href="javascript:history.back()">&lt;ย้อนกลับ</a></div>';
+      el('dpApp').innerHTML = '<div class="dp-card">หน้านี้สำหรับเหรัญญิกและผู้ดูแลระบบเท่านั้น<br><br><a href="index.html">&lt;หน้าจด</a></div>';
       return;
     }
     var s = await sb.from('settings').select('bank_name, bank_account_no').eq('id', 1).maybeSingle();
@@ -216,8 +219,9 @@
     h += row('หัก ค่าดำเนินการผู้ดูแลระบบ', '−' + money(s.admin_fee));
     h += row('หัก ค่าซ่อมบำรุง', '−' + money(s.maintenance));
     h += row('หัก ค่าไฟฟ้า', '−' + money(s.electricity));
-    h += row('<b>' + (net >= 0 ? 'ยอดที่ต้องนำฝากธนาคาร' : 'ยอดที่ต้องถอนจากบัญชี') + '</b>',
-             '<b>' + money(Math.abs(net)) + '</b>', net >= 0 ? 'dp-net' : 'dp-net dp-neg');
+    var zero = Math.abs(net) < 0.005;
+    h += row('<b>' + (zero ? 'ไม่มีการฝากหรือถอน (ยอด 0)' : net > 0 ? 'ยอดที่ต้องนำฝากธนาคาร' : 'ยอดที่ต้องถอนจากบัญชี') + '</b>',
+             '<b>' + money(Math.abs(net)) + '</b>', zero ? 'dp-net dp-zero' : net > 0 ? 'dp-net' : 'dp-net dp-neg');
     el('dpSum').innerHTML = h;
 
     var st = '';
