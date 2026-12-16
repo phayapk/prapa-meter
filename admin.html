@@ -228,6 +228,16 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
           <input id="sFee" type="number" step="0.01" min="0" class="inp mt-1" oninput="testCalc()"></label>
         <label class="block text-sm">แจ้งเตือนเมื่อใช้น้ำเกิน (หน่วย / เดือน)
           <input id="sWarn" type="number" min="0" class="inp mt-1"></label>
+              <h3 class="font-bold pt-3">🔍 เกณฑ์ตรวจเลขผิดปกติ (เทียบกับเดือนก่อน)</h3>
+    <label class="block text-sm">ใช้มากผิดปกติ: มากกว่าเดือนก่อนกี่เท่าขึ้นไป
+      <input id="sHiRatio" type="number" step="0.1" min="1" class="inp mt-1"></label>
+    <label class="block text-sm">และต้องเพิ่มขึ้นอย่างน้อย (หน่วย)
+      <input id="sHiAdd" type="number" step="1" min="0" class="inp mt-1"></label>
+    <label class="block text-sm">ใช้น้อยผิดปกติ: น้อยกว่าเดือนก่อนกี่เท่า (0.5 = ครึ่งหนึ่ง)
+      <input id="sLoRatio" type="number" step="0.05" min="0" max="1" class="inp mt-1"></label>
+    <label class="block text-sm">ตรวจ "ใช้น้อย" เฉพาะบ้านที่เดือนก่อนใช้อย่างน้อย (หน่วย)
+      <input id="sLoMin" type="number" step="1" min="0" class="inp mt-1"></label>
+    <label class="flex items-center gap-2 text-sm"><input id="sZero" type="checkbox"> แจ้งเตือนเมื่อใช้ 0 หน่วย</label>
                   <h3 class="font-bold pt-3">💼 ค่าใช้จ่ายที่หักก่อนนำฝาก</h3>
         <label class="block text-sm">ค่าดำเนินการเหรัญญิก (% ของเงินค่าน้ำที่เก็บได้)
           <input id="sTreasPct" type="number" step="0.01" min="0" max="100" class="inp mt-1"></label>
@@ -473,7 +483,8 @@ async function reloadAll() {
       fetchAll('households'),
       fetchAll('readings'),
       sb.from('settings').select('*').eq('id', 1).maybeSingle(),
-      sb.from('staff').select('*').order('created_at', { ascending: true })
+      sb.from('staff').select('*').order('created_at', { ascending: true }),
+      loadReviews()
     ]);
     if (settings.error) throw settings.error;
     if (staff.error) throw staff.error;
@@ -568,7 +579,9 @@ function renderDash() {
   const act = S.rows.filter(r => r.h.active !== false);
   const done = act.filter(r => r.cur);
   const pending = act.filter(r => !r.cur).sort((a, b) => sortByHouse(a.h, b.h));
-  const anomalies = done.filter(r => r.flag && r.flag !== 'มิเตอร์วนรอบ');
+  const anomalies = findAnomalies(act);
+  const todo = anomalies.filter(a => !a.review);
+  S.anomalies = anomalies;
   const units = done.reduce((s, r) => s + (r.units > 0 ? r.units : 0), 0);
   const money = done.reduce((s, r) => s + (r.amount || 0), 0);
   const pct = act.length ? Math.round(done.length * 100 / act.length) : 0;
@@ -581,7 +594,7 @@ function renderDash() {
     k('ยังไม่จด', fmt(pending.length), 'text-orange-500') +
     k('หน่วยรวม', fmt(units), 'text-blue-600') +
     k('ค่าน้ำรวม (บาท)', fmt(money, 2), 'text-green-700') +
-    k('ผิดปกติ', fmt(anomalies.length), 'text-red-600');
+    k('ผิดปกติ ยังไม่ตรวจ', fmt(todo.length), todo.length ? 'text-red-600' : 'text-green-600');
 
   $('pendingCount').textContent = pending.length;
   $('pendingList').innerHTML = pending.map(r => `
@@ -590,13 +603,102 @@ function renderDash() {
       <span class="text-gray-400">${S.meterNoCol ? esc(r.h[S.meterNoCol] ?? '') : ''}</span>
     </div>`).join('') || '<p class="text-green-600 py-2">🎉 จดครบทุกบ้านแล้ว</p>';
 
-  $('anomalyCount').textContent = anomalies.length;
-  $('anomalyList').innerHTML = anomalies.map(r => `
-    <div class="py-1.5 flex justify-between items-center gap-2">
-      <span>${houseNoHtml(r.h)} · ${esc(r.h.owner_name)}<br>
-        <span class="text-xs text-red-600">${r.flag}: ${mfmt(r.prev)} → ${mfmt(rVal(r.cur))} (${fmt(r.units)} หน่วย)</span></span>
-      <button onclick="openReading('${r.cur.id}')" class="text-blue-600 text-xs hover:underline">ตรวจ/แก้</button>
-    </div>`).join('') || '<p class="text-gray-400 py-2">ไม่มีรายการผิดปกติ</p>';
+  $('anomalyCount').textContent = !anomalies.length ? '0'
+    : todo.length ? `ยังไม่ได้ตรวจ ${todo.length} จาก ${anomalies.length} รายการ`
+    : `ตรวจครบแล้ว ${anomalies.length} รายการ`;
+
+  anomalies.sort((a, b) => (Number(!!a.review) - Number(!!b.review)) || sortByHouse(a.h, b.h));
+  $('anomalyList').innerHTML = !anomalies.length
+    ? '<p class="text-gray-400 py-2">ไม่มีรายการผิดปกติ</p>'
+    : `<table class="w-full text-sm">
+        <thead><tr class="text-xs text-gray-500">
+          <th class="text-left py-1">บ้าน / เหตุผล</th><th class="text-right">เดือนก่อน</th>
+          <th class="text-right">เดือนนี้</th><th class="text-right">เปลี่ยน</th><th></th></tr></thead>
+        <tbody>${anomalies.map(anomalyRow).join('')}</tbody></table>`;
+}
+
+function prevYm(m) {
+  const [y, mo] = m.split('-').map(Number);
+  const d = new Date(y, mo - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function findAnomalies(rows) {
+  const s = S.settings || {};
+  const hiR = Number(s.anomaly_high_ratio ?? 2), hiAdd = Number(s.anomaly_high_min_add ?? 10);
+  const loR = Number(s.anomaly_low_ratio ?? 0.5), loMin = Number(s.anomaly_low_min_prev ?? 10);
+  const zero = s.anomaly_flag_zero !== false;
+  const prevMap = new Map(computeMonth(prevYm($('month').value)).map(p => [String(p.h.id), p.units]));
+  const rev = new Map((S.reviews || []).map(v => [String(v.reading_id), v]));
+  const out = [];
+  for (const r of rows) {
+    if (!r.cur) continue;
+    const u = r.units, key = String(r.h.id);
+    const pu = prevMap.has(key) ? prevMap.get(key) : null;
+    const why = [];
+    if (r.flag && r.flag !== 'มิเตอร์วนรอบ') why.push(r.flag);
+    if (u != null && u >= 0) {
+      if (pu != null && pu >= 0 && u >= pu * hiR && u - pu >= hiAdd) why.push('ใช้มากกว่าเดือนก่อน');
+      if (pu != null && pu >= loMin && u < pu * loR) why.push('ใช้น้อยกว่าเดือนก่อน');
+      if (zero && u === 0) why.push('ใช้ 0 หน่วย');
+    }
+    if (!why.length) continue;
+    const v = rev.get(String(r.cur.id));
+    const ok = !!v && Number(v.units) === Number(u);
+    out.push({ ...r, why, pu, review: ok ? v : null, stale: !!v && !ok });
+  }
+  return out;
+}
+
+function anomalyRow(a) {
+  const id = esc(String(a.cur.id));
+  let pc = '-';
+  if (a.pu != null && a.units != null) {
+    if (a.pu === 0) pc = a.units > 0 ? 'ใหม่' : '0%';
+    else { const p = Math.round((a.units - a.pu) * 100 / a.pu); pc = (p > 0 ? '+' : '') + p + '%'; }
+  }
+  const when = t => t ? new Date(t).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
+  const photo = S.rc.photo && a.cur[S.rc.photo];
+  return `<tr class="border-t ${a.review ? 'opacity-60' : ''}">
+    <td class="py-2 pr-2">${houseNoHtml(a.h)} · ${esc(a.h.owner_name)}
+      <div class="text-xs ${a.review ? 'text-green-600' : 'text-red-600'}">${a.why.map(esc).join(' · ')}</div>
+      <div class="text-xs text-gray-500">เลข ${mfmt(a.prev)} → ${mfmt(rVal(a.cur))}</div>
+      ${a.review ? `<div class="text-xs text-green-600">✓ ตรวจแล้วโดย ${esc(a.review.reviewed_name || '-')} · ${when(a.review.reviewed_at)}</div>` : ''}
+      ${a.stale ? '<div class="text-xs text-orange-500">เลขถูกแก้หลังตรวจ ต้องตรวจใหม่</div>' : ''}</td>
+    <td class="text-right">${a.pu == null ? '-' : fmt(a.pu)}</td>
+    <td class="text-right font-bold">${fmt(a.units)}</td>
+    <td class="text-right">${pc}</td>
+    <td class="text-right whitespace-nowrap pl-2">
+      ${photo ? `<button onclick="viewPhoto('${id}')" title="ดูรูปมิเตอร์" class="px-1 text-lg">📷</button>` : ''}
+      <button onclick="openReading('${id}')" class="text-blue-600 text-xs hover:underline px-1">แก้เลข</button>
+      ${a.review
+        ? `<button onclick="markReviewed('${id}', false)" class="text-gray-500 text-xs hover:underline px-1">ยกเลิกผลตรวจ</button>`
+        : `<button onclick="markReviewed('${id}', true)" class="text-green-700 text-xs font-bold border border-green-600 rounded px-2 py-1">✓ ตรวจแล้ว ถูกต้อง</button>`}
+    </td></tr>`;
+}
+
+async function loadReviews() {
+  const { data, error } = await sb.from('reading_reviews').select('*')
+    .order('reviewed_at', { ascending: false }).limit(1000);
+  if (error) { toast('โหลดผลตรวจไม่สำเร็จ: ' + error.message, false); S.reviews = []; return; }
+  S.reviews = data || [];
+}
+
+async function markReviewed(id, ok) {
+  const a = (S.anomalies || []).find(x => String(x.cur.id) === String(id));
+  if (!a) return;
+  const who = `${a.h.house_no || 'บ้านยังไม่ระบุ'} · ${a.h.owner_name || ''}`;
+  const msg = ok
+    ? `ยืนยันว่าตรวจแล้ว เลขถูกต้อง?\n\n${who}\nเดือนก่อน ${a.pu == null ? '-' : fmt(a.pu)} หน่วย → เดือนนี้ ${fmt(a.units)} หน่วย\n${a.why.join(' · ')}\n\nระบบจะบันทึกชื่อผู้ตรวจไว้`
+    : `ยกเลิกผลตรวจของ\n${who}\n\nรายการนี้จะกลับไปเป็น "ยังไม่ได้ตรวจ"`;
+  if (!await bigAsk(msg)) return;
+  const { error } = await sb.rpc('review_reading', {
+    p_reading_id: String(id), p_period: $('month').value, p_units: a.units, p_ok: ok
+  });
+  if (error) return bigTell('บันทึกไม่สำเร็จ\n' + error.message);
+  toast(ok ? 'บันทึกผลตรวจแล้ว' : 'ยกเลิกผลตรวจแล้ว');
+  await loadReviews();
+  renderDash();
 }
 
 function renderHouses() {
@@ -804,6 +906,11 @@ function renderSettings() {
   $('sMin').value = s.min_charge ?? 0;
   $('sFee').value = s.service_fee ?? 0;
   $('sWarn').value = s.high_usage_warn ?? 100;
+  $('sHiRatio').value = s.anomaly_high_ratio ?? 2;
+  $('sHiAdd').value = s.anomaly_high_min_add ?? 10;
+  $('sLoRatio').value = s.anomaly_low_ratio ?? 0.5;
+  $('sLoMin').value = s.anomaly_low_min_prev ?? 10;
+  $('sZero').checked = s.anomaly_flag_zero !== false;
     document.getElementById('sTreasPct').value = s.treasurer_fee_pct ?? 25;
   document.getElementById('sAdminFee').value = s.admin_fee ?? 1000;
   $('sUpdated').textContent = s.updated_at ? 'แก้ไขล่าสุด ' + thTime(s.updated_at) : '';
@@ -816,6 +923,12 @@ function testCalc() {
 }
 
 async function saveSettings() {
+  const nv = (id, d) => $(id).value === '' ? d : Number($(id).value);
+  const hiR = nv('sHiRatio', 2), loR = nv('sLoRatio', 0.5);
+  const hiAdd = nv('sHiAdd', 10), loMin = nv('sLoMin', 10);
+  if (!(hiR > 1)) return bigTell('เกณฑ์ "ใช้มากผิดปกติ" ต้องมากกว่า 1 เท่า\nเช่น 2 = มากกว่าเดือนก่อน 2 เท่า');
+  if (!(loR > 0 && loR < 1)) return bigTell('เกณฑ์ "ใช้น้อยผิดปกติ" ต้องมากกว่า 0 และน้อยกว่า 1\nเช่น 0.5 = น้อยกว่าครึ่งหนึ่ง');
+  if (!(hiAdd >= 0) || !(loMin >= 0)) return bigTell('จำนวนหน่วยในเกณฑ์ตรวจต้องเป็น 0 หรือมากกว่า');
   const p = {
     id: 1,
     village_name: $('sVillage').value.trim(),
@@ -823,7 +936,12 @@ async function saveSettings() {
     min_charge: Number($('sMin').value || 0),
     service_fee: Number($('sFee').value || 0),
     high_usage_warn: Number($('sWarn').value || 100),
-        treasurer_fee_pct: Number(document.getElementById('sTreasPct').value || 25),
+    anomaly_high_ratio: hiR,
+    anomaly_high_min_add: hiAdd,
+    anomaly_low_ratio: loR,
+    anomaly_low_min_prev: loMin,
+    anomaly_flag_zero: $('sZero').checked,
+    treasurer_fee_pct: Number(document.getElementById('sTreasPct').value || 25),
     admin_fee: Number(document.getElementById('sAdminFee').value || 1000),
     updated_at: new Date().toISOString()
   };
