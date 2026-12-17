@@ -215,20 +215,35 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
     </section>
 
     <!-- TAB: อัตราค่าน้ำ -->
-    <section id="tab-rate" class="hidden">
-      <div class="card max-w-xl space-y-3">
-        <h2 class="font-bold text-lg">💰 อัตราค่าน้ำประปา</h2>
-        <label class="block text-sm">ชื่อหมู่บ้าน / ระบบประปา
-          <input id="sVillage" class="inp mt-1"></label>
-        <label class="block text-sm">ราคาต่อหน่วย (บาท / ลบ.ม.)
-          <input id="sPrice" type="number" step="0.01" min="0" class="inp mt-1" oninput="testCalc()"></label>
-        <label class="block text-sm">ค่าน้ำขั้นต่ำ (บาท) — ถ้าคิดแล้วต่ำกว่านี้ จะเก็บเท่ายอดนี้
-          <input id="sMin" type="number" step="0.01" min="0" class="inp mt-1" oninput="testCalc()"></label>
-        <label class="block text-sm">ค่าบริการ / ค่ารักษามาตร (บาท / เดือน)
-          <input id="sFee" type="number" step="0.01" min="0" class="inp mt-1" oninput="testCalc()"></label>
-        <label class="block text-sm">แจ้งเตือนเมื่อใช้น้ำเกิน (หน่วย / เดือน)
-          <input id="sWarn" type="number" min="0" class="inp mt-1"></label>
-              <h3 class="font-bold pt-3">🔍 เกณฑ์ตรวจเลขผิดปกติ (เทียบกับเดือนก่อน)</h3>
+<section id="tab-rate" class="hidden">
+  <div class="card max-w-xl space-y-3">
+    <h2 class="font-bold text-lg">💰 อัตราค่าน้ำและเกณฑ์ต่าง ๆ</h2>
+    <p class="text-xs text-gray-500">แก้ค่าได้หลายช่อง แล้วกด "บันทึก" ด้านล่างครั้งเดียว ระบบจะแสดงรายการที่เปลี่ยนให้ยืนยันก่อนบันทึก</p>
+
+    <h3 class="font-bold pt-2">🏘️ ข้อมูลทั่วไป</h3>
+    <label class="block text-sm">ชื่อหมู่บ้าน / ระบบประปา
+      <input id="sVillage" class="inp mt-1"></label>
+
+    <h3 class="font-bold pt-3">💧 อัตราค่าน้ำ</h3>
+    <label class="block text-sm">ราคาต่อหน่วย (บาท / ลบ.ม.)
+      <input id="sPrice" type="number" step="0.01" min="0" class="inp mt-1" oninput="testCalc()"></label>
+    <label class="block text-sm">ค่าน้ำขั้นต่ำ (บาท) ถ้าคิดแล้วต่ำกว่านี้ จะเก็บเท่ายอดนี้
+      <input id="sMin" type="number" step="0.01" min="0" class="inp mt-1" oninput="testCalc()"></label>
+    <label class="block text-sm">ค่าบริการ / ค่ารักษามาตร (บาท / เดือน)
+      <input id="sFee" type="number" step="0.01" min="0" class="inp mt-1" oninput="testCalc()"></label>
+    <div class="bg-blue-50 rounded-lg p-3 text-sm flex flex-wrap items-center gap-2">
+      🧮 ทดลองคำนวณ: ใช้
+      <input id="sTest" type="number" value="15" class="inp" style="width:90px" oninput="testCalc()">
+      หน่วย = <b id="sTestResult" class="text-green-700 text-base"></b> บาท
+    </div>
+
+    <h3 class="font-bold pt-3">📝 เกณฑ์ตอนจดมิเตอร์</h3>
+    <label class="block text-sm">เตือนผู้จดเมื่อใช้น้ำเกิน (หน่วย / เดือน): เตือนอย่างเดียว บันทึกต่อได้
+      <input id="sWarn" type="number" step="1" min="1" class="inp mt-1"></label>
+    <label class="block text-sm">บังคับให้ผู้จดยืนยันเมื่อใช้น้ำเกิน (หน่วย / เดือน): ต้องติ๊ก "ตรวจดูมิเตอร์แล้ว" ก่อนบันทึก
+      <input id="sConfirm" type="number" step="1" min="1" class="inp mt-1"></label>
+
+    <h3 class="font-bold pt-3">🔍 เกณฑ์ตรวจเลขผิดปกติ (เทียบกับเดือนก่อน)</h3>
     <label class="block text-sm">ใช้มากผิดปกติ: มากกว่าเดือนก่อนกี่เท่าขึ้นไป
       <input id="sHiRatio" type="number" step="0.1" min="1" class="inp mt-1"></label>
     <label class="block text-sm">และต้องเพิ่มขึ้นอย่างน้อย (หน่วย)
@@ -238,20 +253,24 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
     <label class="block text-sm">ตรวจ "ใช้น้อย" เฉพาะบ้านที่เดือนก่อนใช้อย่างน้อย (หน่วย)
       <input id="sLoMin" type="number" step="1" min="0" class="inp mt-1"></label>
     <label class="flex items-center gap-2 text-sm"><input id="sZero" type="checkbox"> แจ้งเตือนเมื่อใช้ 0 หน่วย</label>
-                  <h3 class="font-bold pt-3">💼 ค่าใช้จ่ายที่หักก่อนนำฝาก</h3>
-        <label class="block text-sm">ค่าดำเนินการเหรัญญิก (% ของเงินค่าน้ำที่เก็บได้)
-          <input id="sTreasPct" type="number" step="0.01" min="0" max="100" class="inp mt-1"></label>
-        <label class="block text-sm">ค่าดำเนินการผู้ดูแลระบบ (บาท / เดือน)
-          <input id="sAdminFee" type="number" step="0.01" min="0" class="inp mt-1"></label>
-        <div class="bg-blue-50 rounded-lg p-3 text-sm flex flex-wrap items-center gap-2">
-          🧮 ทดลองคำนวณ: ใช้
-          <input id="sTest" type="number" value="15" class="inp" style="width:90px" oninput="testCalc()">
-          หน่วย = <b id="sTestResult" class="text-green-700 text-base"></b> บาท
-        </div>
-        <button onclick="saveSettings()" class="btn bg-blue-600 hover:bg-blue-700 text-white">💾 บันทึกอัตราค่าน้ำ</button>
-        <p id="sUpdated" class="text-xs text-gray-500"></p>
-      </div>
-    </section>
+
+    <h3 class="font-bold pt-3">💼 ค่าใช้จ่ายที่หักก่อนนำฝาก</h3>
+    <label class="block text-sm">ค่าดำเนินการเหรัญญิก (% ของเงินค่าน้ำที่เก็บได้)
+      <input id="sTreasPct" type="number" step="0.01" min="0" max="100" class="inp mt-1" oninput="dedCalc()"></label>
+    <label class="block text-sm">ค่าดำเนินการผู้ดูแลระบบ (บาท / เดือน)
+      <input id="sAdminFee" type="number" step="0.01" min="0" class="inp mt-1" oninput="dedCalc()"></label>
+    <div class="bg-blue-50 rounded-lg p-3 text-sm space-y-1">
+      <div class="flex flex-wrap items-center gap-2">🧮 ทดลองคำนวณ: เก็บได้
+        <input id="sDedTest" type="number" value="24494" class="inp" style="width:120px" oninput="dedCalc()"> บาท</div>
+      <div>หักเหรัญญิก <b id="sDedT"></b> · หักผู้ดูแลระบบ <b id="sDedA"></b></div>
+      <div>เหลือก่อนหักค่าซ่อมและค่าไฟ <b id="sDedN" class="text-green-700 text-base"></b> บาท</div>
+    </div>
+    <p class="text-xs text-orange-600">ค่าในหมวดนี้มีผลกับงวดที่ยังไม่ปิดยอด ส่วนงวดที่ปิดยอดแล้วจะใช้ตัวเลขที่บันทึกไว้ตอนปิดยอด</p>
+
+    <button onclick="saveSettings()" class="btn bg-blue-600 hover:bg-blue-700 text-white">💾 บันทึกการตั้งค่า</button>
+    <p id="sUpdated" class="text-xs text-gray-500"></p>
+  </div>
+</section>
 
     <!-- TAB: ผู้ใช้งาน -->
     <section id="tab-user" class="hidden space-y-4">
@@ -900,21 +919,33 @@ function exportReadings() {
 
 // ================== อัตราค่าน้ำ ==================
 function renderSettings() {
-  const s = S.settings;
+  const s = S.settings || {};
   $('sVillage').value = s.village_name ?? '';
   $('sPrice').value = s.price_per_unit ?? 0;
   $('sMin').value = s.min_charge ?? 0;
   $('sFee').value = s.service_fee ?? 0;
   $('sWarn').value = s.high_usage_warn ?? 100;
+  $('sConfirm').value = s.confirm_units_over ?? 500;
   $('sHiRatio').value = s.anomaly_high_ratio ?? 2;
   $('sHiAdd').value = s.anomaly_high_min_add ?? 10;
   $('sLoRatio').value = s.anomaly_low_ratio ?? 0.5;
   $('sLoMin').value = s.anomaly_low_min_prev ?? 10;
   $('sZero').checked = s.anomaly_flag_zero !== false;
-    document.getElementById('sTreasPct').value = s.treasurer_fee_pct ?? 25;
-  document.getElementById('sAdminFee').value = s.admin_fee ?? 1000;
+  $('sTreasPct').value = s.treasurer_fee_pct ?? 25;
+  $('sAdminFee').value = s.admin_fee ?? 1000;
   $('sUpdated').textContent = s.updated_at ? 'แก้ไขล่าสุด ' + thTime(s.updated_at) : '';
   testCalc();
+  dedCalc();
+}
+
+function dedCalc() {
+  const inc = Number($('sDedTest').value || 0);
+  const pct = Number($('sTreasPct').value || 0);
+  const adm = Number($('sAdminFee').value || 0);
+  const t = Math.round(inc * pct) / 100;
+  $('sDedT').textContent = fmt(t, 2);
+  $('sDedA').textContent = fmt(adm, 2);
+  $('sDedN').textContent = fmt(inc - t - adm, 2);
 }
 
 function testCalc() {
@@ -922,32 +953,69 @@ function testCalc() {
   $('sTestResult').textContent = fmt(calcBill(Number($('sTest').value || 0), s), 2);
 }
 
+const RATE_FIELDS = [
+  ['village_name', 'ชื่อหมู่บ้าน', ''],
+  ['price_per_unit', 'ราคาต่อหน่วย', 'บาท'],
+  ['min_charge', 'ค่าน้ำขั้นต่ำ', 'บาท'],
+  ['service_fee', 'ค่าบริการ', 'บาท'],
+  ['high_usage_warn', 'เตือนผู้จดเมื่อเกิน', 'หน่วย'],
+  ['confirm_units_over', 'บังคับยืนยันเมื่อเกิน', 'หน่วย'],
+  ['anomaly_high_ratio', 'ใช้มากผิดปกติ', 'เท่า'],
+  ['anomaly_high_min_add', 'ต้องเพิ่มขึ้นอย่างน้อย', 'หน่วย'],
+  ['anomaly_low_ratio', 'ใช้น้อยผิดปกติ', 'เท่า'],
+  ['anomaly_low_min_prev', 'ตรวจใช้น้อยเมื่อเดือนก่อนใช้อย่างน้อย', 'หน่วย'],
+  ['anomaly_flag_zero', 'แจ้งเตือนเมื่อใช้ 0 หน่วย', ''],
+  ['treasurer_fee_pct', 'ค่าดำเนินการเหรัญญิก', '%'],
+  ['admin_fee', 'ค่าดำเนินการผู้ดูแลระบบ', 'บาท']
+];
+
 async function saveSettings() {
-  const nv = (id, d) => $(id).value === '' ? d : Number($(id).value);
-  const hiR = nv('sHiRatio', 2), loR = nv('sLoRatio', 0.5);
-  const hiAdd = nv('sHiAdd', 10), loMin = nv('sLoMin', 10);
-  if (!(hiR > 1)) return bigTell('เกณฑ์ "ใช้มากผิดปกติ" ต้องมากกว่า 1 เท่า\nเช่น 2 = มากกว่าเดือนก่อน 2 เท่า');
-  if (!(loR > 0 && loR < 1)) return bigTell('เกณฑ์ "ใช้น้อยผิดปกติ" ต้องมากกว่า 0 และน้อยกว่า 1\nเช่น 0.5 = น้อยกว่าครึ่งหนึ่ง');
-  if (!(hiAdd >= 0) || !(loMin >= 0)) return bigTell('จำนวนหน่วยในเกณฑ์ตรวจต้องเป็น 0 หรือมากกว่า');
+  const num = id => { const v = $(id).value.trim(); return v === '' ? NaN : Number(v); };
   const p = {
     id: 1,
     village_name: $('sVillage').value.trim(),
-    price_per_unit: Number($('sPrice').value || 0),
-    min_charge: Number($('sMin').value || 0),
-    service_fee: Number($('sFee').value || 0),
-    high_usage_warn: Number($('sWarn').value || 100),
-    anomaly_high_ratio: hiR,
-    anomaly_high_min_add: hiAdd,
-    anomaly_low_ratio: loR,
-    anomaly_low_min_prev: loMin,
+    price_per_unit: num('sPrice'),
+    min_charge: num('sMin'),
+    service_fee: num('sFee'),
+    high_usage_warn: num('sWarn'),
+    confirm_units_over: num('sConfirm'),
+    anomaly_high_ratio: num('sHiRatio'),
+    anomaly_high_min_add: num('sHiAdd'),
+    anomaly_low_ratio: num('sLoRatio'),
+    anomaly_low_min_prev: num('sLoMin'),
     anomaly_flag_zero: $('sZero').checked,
-    treasurer_fee_pct: Number(document.getElementById('sTreasPct').value || 25),
-    admin_fee: Number(document.getElementById('sAdminFee').value || 1000),
-    updated_at: new Date().toISOString()
+    treasurer_fee_pct: num('sTreasPct'),
+    admin_fee: num('sAdminFee')
   };
+
+  const bad = [];
+  if (!p.village_name) bad.push('กรุณาใส่ชื่อหมู่บ้าน');
+  ['price_per_unit', 'min_charge', 'service_fee', 'anomaly_high_min_add', 'anomaly_low_min_prev', 'admin_fee']
+    .forEach(k => { if (!(p[k] >= 0)) bad.push(RATE_FIELDS.find(f => f[0] === k)[1] + ' ต้องเป็นตัวเลข 0 ขึ้นไป'); });
+  if (!(Number.isInteger(p.high_usage_warn) && p.high_usage_warn >= 1)) bad.push('"เตือนผู้จดเมื่อเกิน" ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
+  if (!(Number.isInteger(p.confirm_units_over) && p.confirm_units_over >= 1 && p.confirm_units_over <= 99999)) bad.push('"บังคับยืนยันเมื่อเกิน" ต้องเป็นจำนวนเต็ม 1–99999');
+  else if (p.confirm_units_over <= p.high_usage_warn) bad.push('"บังคับยืนยันเมื่อเกิน" ต้องมากกว่า "เตือนผู้จดเมื่อเกิน"');
+  if (!(p.anomaly_high_ratio > 1)) bad.push('"ใช้มากผิดปกติ" ต้องมากกว่า 1 เท่า เช่น 2');
+  if (!(p.anomaly_low_ratio > 0 && p.anomaly_low_ratio < 1)) bad.push('"ใช้น้อยผิดปกติ" ต้องมากกว่า 0 และน้อยกว่า 1 เช่น 0.5');
+  if (!(p.treasurer_fee_pct >= 0 && p.treasurer_fee_pct <= 100)) bad.push('ค่าดำเนินการเหรัญญิกต้องอยู่ระหว่าง 0–100%');
+  if (bad.length) return bigTell('บันทึกไม่ได้\n\n• ' + bad.join('\n• '));
+
+  const old = S.settings || {};
+  const show = (k, v, u) => typeof v === 'boolean' ? (v ? 'เปิด' : 'ปิด')
+    : (v === null || v === undefined || v === '') ? '-' : (typeof v === 'number' ? fmt(v, Number.isInteger(v) ? 0 : 2) : v) + (u ? ' ' + u : '');
+  const changes = RATE_FIELDS.filter(([k]) => {
+    const a = old[k], b = p[k];
+    if (typeof b === 'boolean') return (a !== false) !== b;
+    if (typeof b === 'number') return Number(a) !== b || a === null || a === undefined;
+    return String(a ?? '') !== String(b);
+  }).map(([k, label, u]) => `• ${label}: ${show(k, typeof p[k] === 'number' && old[k] != null ? Number(old[k]) : old[k], u)} → ${show(k, p[k], u)}`);
+  if (!changes.length) return toast('ไม่มีค่าที่เปลี่ยน');
+  if (!await bigAsk(`ยืนยันบันทึกการเปลี่ยนแปลง ${changes.length} รายการ?\n\n${changes.join('\n')}`)) return;
+
+  p.updated_at = new Date().toISOString();
   const { data, error } = await sb.from('settings').upsert(p, { onConflict: 'id' }).select();
-  if (error || !data.length) return toast('บันทึกไม่สำเร็จ' + (error ? ': ' + error.message : ''), false);
-  toast('บันทึกอัตราค่าน้ำแล้ว');
+  if (error || !data.length) return bigTell('บันทึกไม่สำเร็จ' + (error ? '\n' + error.message : ''));
+  toast('บันทึกการตั้งค่าแล้ว');
   reloadAll();
 }
 
@@ -1197,7 +1265,7 @@ init();
     var w = [], block = false;
     if (oN >= max || nN >= max) { w.push('❌ เลขเกิน ' + (h.meter_digits || 4) + ' หลัก'); block = true; }
     if (uOld < 0) { w.push('❌ เลขสุดท้ายมิเตอร์เก่าน้อยกว่าเลขจดครั้งก่อน บันทึกไม่ได้'); block = true; }
-    if (uOld > 500) w.push('⚠ มิเตอร์เก่าใช้ไป ' + uOld + ' หน่วย สูงผิดปกติ');
+    if (uOld > (Number(S.settings.confirm_units_over) || 500)) w.push('⚠ มิเตอร์เก่าใช้ไป ' + uOld + ' หน่วย สูงผิดปกติ');
     el('mcaWarn').innerHTML = w.map(e).join('<br>');
     el('mcaOk').disabled = block;
     el('mcaOk').style.opacity = block ? '.4' : '1';

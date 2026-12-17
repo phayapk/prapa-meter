@@ -419,6 +419,7 @@ async function loadSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(APP));
 }
 const warnLimit = () => Number(APP.high_usage_warn) || CONFIG.HIGH_USAGE_WARN;
+const confirmLimit = () => Number(APP.confirm_units_over) || 500;
 const S = { month:'', households:[], map:{}, queue:[], filter:'todo', cur:null, photo:null, photoUrl:null, pending:null, syncing:false };
 const TYPE_TXT = { '':'ปกติ', rollover:'มิเตอร์วนรอบ', new_meter:'เปลี่ยนมิเตอร์ใหม่' };
 
@@ -880,7 +881,7 @@ document.getElementById('btnNext').addEventListener('click', function () {
     type = roll ? 'rollover' : '';
     if (roll) typeText = 'มิเตอร์วนรอบ (ระบบคำนวณให้)';
   }
-  var unusual = units > 500;
+  var unusual = units > confirmLimit();
   S.pending = { curr: curr, type: type, units: units, unusual: unusual };
 
 document.getElementById('cName').textContent = h.owner_name + ' · มิเตอร์ ' + (h.meter_no || '-');
@@ -1282,7 +1283,7 @@ document.getElementById('btnPw').addEventListener('click', async function () {
       + (mcPend.note ? tr('หมายเหตุ', esc(mcPend.note)) : '');
 
     var w = [];
-    if (uOld > 500) w.push('⚠ มิเตอร์เก่าใช้ไป ' + uOld + ' หน่วย สูงผิดปกติ กรุณาตรวจเลขสุดท้ายอีกครั้ง');
+    if (uOld > confirmLimit()) w.push('⚠ มิเตอร์เก่าใช้ไป ' + uOld + ' หน่วย สูงผิดปกติ กรุณาตรวจเลขสุดท้ายอีกครั้ง');
     if ((Date.parse(todayTH()) - Date.parse(d)) / 86400000 > 45) w.push('⚠ วันที่เปลี่ยนนานกว่า 45 วัน กรุณาตรวจวันที่');
     if (!navigator.onLine) w.push('ตอนนี้ไม่มีเน็ต ระบบจะเก็บไว้ในเครื่อง แล้วส่งให้เมื่อมีเน็ต');
     el('mcRevWarn').innerHTML = w.map(esc).join('<br>');
@@ -1369,7 +1370,7 @@ document.getElementById('btnPw').addEventListener('click', async function () {
     else if (raw.length < digits) return;
     else u = max - prev + curr;
     live.textContent = 'ใช้น้ำ ' + u + ' หน่วย';
-    if (u > 500 || u < 0) live.style.color = '#dc2626';
+    if (u > confirmLimit() || u < 0) live.style.color = '#dc2626';
   }
   inp.addEventListener('input', calc);
   inp.addEventListener('keydown', function (e) {
