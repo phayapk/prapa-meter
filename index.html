@@ -220,6 +220,11 @@ body.kb #mcBox:not([open])>summary{padding:2px 10px}
 #scrConfirm #cType{font-size:17px}
 #mcBanner:not(.hidden){max-height:34dvh;font-size:15px}
 #mcBanner .btn{padding:10px 16px;font-size:16px;font-weight:700;margin-top:8px}
+/* หน้ายืนยันเลข: ปุ่มด้านล่างต้องเห็นเสมอ */
+#scrConfirm .cHead, #scrConfirm .cActions { flex: none; }
+#scrConfirm .cPhotoArea { flex: 1 1 0; min-height: 70px; }
+#scrConfirm .card.cNums { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+#scrConfirm:has(#cConfirmBox:not(.hidden)) #cBig { font-size: clamp(48px, 15vw, 72px); margin: 0 0 6px; }
 </style>
 <script src="thai-date.js"></script>
 <script src="dialog.js"></script>

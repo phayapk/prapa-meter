@@ -18,6 +18,8 @@
   table{width:100%;border-collapse:collapse}
   th{font-size:.75rem;color:#6b7280;text-align:left;padding:.75rem;background:#f9fafb;white-space:nowrap}
   td{padding:.6rem .75rem;border-top:1px solid #f1f5f9;font-size:.875rem;vertical-align:top}
+    @media (min-width:768px){#dashGrid{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
+  #dashGrid #anomalyList{max-height:34rem}
   @media print{.no-print{display:none!important} body{background:#fff}}
 </style>
 <script src="theme.js"></script>
@@ -141,7 +143,7 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
     <!-- TAB: ภาพรวม -->
     <section id="tab-dash" class="space-y-4">
       <div id="kpis" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
-      <div class="grid md:grid-cols-2 gap-4">
+      <div id="dashGrid" class="grid md:grid-cols-2 gap-4">
         <div class="card">
           <h3 class="font-bold mb-2">⏳ บ้านที่ยังไม่จด (<span id="pendingCount">0</span>)</h3>
           <div id="pendingList" class="max-h-96 overflow-auto text-sm divide-y"></div>

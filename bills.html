@@ -46,6 +46,9 @@
   .slip .sig{text-align:center;font-size:9pt}.slip .sig img{height:13mm;max-width:45mm;display:block;margin:0 auto}
   @page{size:A4;margin:0}
   @media print{.sheet{margin:0;box-shadow:none;break-after:page;page-break-after:always}}
+    .hold{margin:10px auto;max-width:900px;padding:12px 14px;border-radius:12px;background:#fff3cd;color:#7a4b00;border:1.5px solid #e0a800;line-height:1.7}
+  .hold ul{margin:6px 0 0 20px;padding:0;max-height:220px;overflow:auto}
+  [data-theme=dark] .hold{background:#3a2a0a;color:#ffd58a;border-color:#c9973a}
 </style>
 </head>
 <body>
@@ -128,6 +131,7 @@
     <div class="btn-row"><button class="btn ok" id="btnSave">💾 บันทึกการตั้งค่า</button></div>
   </section>
 </div>
+<div id="holdBox" class="no-print"></div>
 <div id="pages"></div>
 
 <script>
@@ -178,13 +182,27 @@ async function loadMcFor(list) {
   var res = await sb.from('meter_changes').select('id,changed_on,old_final,new_start').in('id', ids);
   (res.data || []).forEach(function (m) { MCMAP[m.id] = m; });
 }
+
+let HELD = [];
+const hx = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function renderHold() {
+  const box = $('#holdBox');
+  if (!box) return;
+  if (MODE !== 'bill' || !HELD.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="hold">
+    <b>⚠️ รอแอดมินตรวจ ${HELD.length} บ้าน: ใบแจ้งของบ้านเหล่านี้จะยังไม่ถูกพิมพ์</b>
+    <div>ไปที่หน้าแอดมิน การ์ด "รายการผิดปกติ" แล้วกด ✓ ตรวจแล้ว ถูกต้อง หรือแก้เลข จากนั้นกลับมาโหลดหน้านี้ใหม่</div>
+    <ul>${HELD.map(x => `<li>บิล ${hx(x.b.bill_no ?? '-')} · ${hx(x.b.households?.owner_name)} · ${hx(x.why)}</li>`).join('')}</ul>
+  </div>`;
+}
+
 async function loadBills() {
   const ym = pickerValue($('#mSel'), $('#ySel'));
   const [y, m] = ym.split('-').map(Number);
   const start = ym + '-01';
   const end = m === 12 ? (y + 1) + '-01-01' : y + '-' + String(m + 1).padStart(2, '0') + '-01';
   let q = sb.from('bills')
-    .select('id,bill_no,period,units,price_per_unit,service_fee,amount,status,verify_code,households(owner_name,meter_no),readings(prev_reading,curr_reading,reset_type,meter_change_id),payments(paid_at,method,received_name,receipt_no,voided_at)')
+    .select('id,bill_no,period,units,price_per_unit,service_fee,amount,status,verify_code,households(owner_name,meter_no),readings(id,prev_reading,curr_reading,reset_type,meter_change_id),payments(paid_at,method,received_name,receipt_no,voided_at)')
     .gte('period', start).lt('period', end).order('bill_no');
   if (MODE === 'bill' && $('#onlyUnpaid').checked) q = q.eq('status', 'unpaid');
   if (MODE === 'rcpt') {
@@ -193,9 +211,21 @@ async function loadBills() {
   }
   const { data, error } = await q;
   if (error) return toast('โหลดข้อมูลไม่สำเร็จ: ' + error.message, false);
-    await loadMcFor(data);
-  BILLS = data || []; render();
-}
+  await loadMcFor(data);
+  let list = data || [];
+  HELD = [];
+  if (MODE === 'bill') {
+    const { data: an, error: e2 } = await sb.rpc('reading_anomalies', { p_period: start });
+    if (e2) {
+      BILLS = []; render();
+      return bigTell('ตรวจรายการผิดปกติไม่สำเร็จ จึงยังพิมพ์ใบแจ้งไม่ได้\nกรุณาโหลดหน้าใหม่\n\n' + e2.message);
+    }
+    const hold = new Map((an || []).filter(a => !a.reviewed).map(a => [String(a.reading_id), a.reasons]));
+    const rid = b => { const r = Array.isArray(b.readings) ? b.readings[0] : b.readings; return r ? String(r.id) : ''; };
+    HELD = list.filter(b => hold.has(rid(b))).map(b => ({ b, why: hold.get(rid(b)) }));
+    list = list.filter(b => !hold.has(rid(b)));
+  }
+  BILLS = list; render();}
 
 function payOpts() {
   const o = { phone: $('#optPhone').checked, tax: $('#optTax').checked, bank: $('#optBank').checked };
@@ -285,6 +315,7 @@ function render() {
   $('#kN').textContent = BILLS.length;
   $('#kP').textContent = Math.ceil(BILLS.length / 4);
   $('#kT').textContent = money(BILLS.reduce((a, b) => a + Number(b.amount), 0));
+    renderHold();
 }
 
 $('#mSel').onchange = loadBills; $('#ySel').onchange = loadBills; $('#onlyUnpaid').onchange = loadBills;
@@ -342,6 +373,7 @@ $('#btnSave').onclick = async () => {
 $('#btnPrint').onclick = async () => {
   if (!BILLS.length) return toast('ไม่มีรายการให้พิมพ์', false);
   if (MODE === 'bill') {
+    if (HELD.length && !await bigAsk(`มี ${HELD.length} บ้านที่รอแอดมินตรวจ ซึ่งจะไม่ถูกพิมพ์ในรอบนี้\n\nพิมพ์เฉพาะ ${BILLS.length} ใบที่พร้อมไหม?`, { ok: '🖨 พิมพ์ที่พร้อม' })) return;
     if ($('#optBank').checked && !isThaiQR(BQ)) return toast('ยังไม่ได้อัปโหลด QR รับเงินของธนาคาร', false);
     if (!payList().length && !await bigAsk('ยังไม่ได้เลือกช่องทางชำระเงิน พิมพ์ต่อไหม?', { ok: '🖨 พิมพ์ต่อ' })
 ) return;
