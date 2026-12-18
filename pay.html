@@ -24,6 +24,8 @@
   .b-pending{background:#fef3c7;color:#92400e}.b-confirmed{background:#dcfce7;color:#166534}.b-rejected{background:#fee2e2;color:#991b1b}
   .items{font-size:14px;margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
   .items div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+    .item .btn-row{flex-wrap:wrap}
+  .item .btn-row .btn{flex:1 1 30%;min-width:0;white-space:nowrap;padding-left:8px;padding-right:8px}
 </style>
 </head>
 <body>
@@ -92,7 +94,9 @@ async function loadUnpaid() {
     .select('id,bill_no,period,units,amount,households(house_no,owner_name,meter_no,house_seq)')
     .eq('status', 'unpaid').order('bill_no');
   if (error) return toast('โหลดไม่สำเร็จ: ' + error.message, false);
-  UNPAID = data || []; $('#cU').textContent = UNPAID.length ? '(' + UNPAID.length + ')' : ''; renderUnpaid();
+  const seq = b => { const v = b.households?.house_seq; return v == null || v === '' || isNaN(v) ? 1e9 : Number(v); };
+  UNPAID = (data || []).sort((a, b) => seq(a) - seq(b) || String(a.bill_no).localeCompare(String(b.bill_no)));
+  $('#cU').textContent = UNPAID.length ? '(' + UNPAID.length + ')' : ''; renderUnpaid();
 }
 function renderUnpaid() {
   var k = document.getElementById('q').value.trim().toLowerCase();
