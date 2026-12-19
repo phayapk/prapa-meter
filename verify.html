@@ -8,9 +8,20 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="common.js"></script>
 <style>
-  body{font-family:sans-serif;background:#f3f4f6;margin:0;padding:20px}
-  .box{max-width:420px;margin:auto;background:#fff;border-radius:14px;padding:20px;text-align:center;font-size:17px;line-height:1.6}
-  .ok{color:#16a34a}.no{color:#dc2626}
+  body{font-family:sans-serif;background:#f3f4f6;margin:0;padding:20px;color:#111827}
+  .box{max-width:440px;margin:auto;background:#fff;border-radius:14px;padding:20px;text-align:center;font-size:17px;line-height:1.6}
+  .box h2{margin:4px 0 2px;font-size:26px}
+  .ok{color:#16a34a}.no{color:#dc2626}.part{color:#d97706}
+  .who{font-size:20px;font-weight:700;margin:6px 0 0}
+  .sub{color:#6b7280;font-size:15px}
+  table{width:100%;border-collapse:collapse;margin:14px 0 6px;text-align:left;font-size:16px}
+  th{color:#6b7280;font-weight:normal;padding:6px 10px 6px 0;white-space:nowrap;vertical-align:top;width:40%}
+  td{padding:6px 0;font-weight:600;word-break:break-word}
+  tr+tr th,tr+tr td{border-top:1px solid #f0f0f0}
+  .note{border-radius:10px;padding:10px 12px;margin-top:12px;font-size:15px;text-align:left}
+  .note.warn{background:#fef3c7;color:#7a4b00}
+  .note.bad{background:#fee2e2;color:#991b1b}
+  .foot{color:#9ca3af;font-size:13px;margin-top:14px}
 </style>
 <script src="thai-date.js"></script>
 <script src="dialog.js"></script>
@@ -19,17 +30,63 @@
 <div class="box" id="box">กำลังตรวจสอบ...</div>
 <script>
 (async () => {
+  const box = $('#box');
   const c = new URLSearchParams(location.search).get('c');
-  if (!c) { $('#box').textContent = 'ไม่พบรหัสใบเสร็จ'; return; }
+  if (!c) { box.textContent = 'ไม่พบรหัสใบเสร็จ'; return; }
   const { data, error } = await sb.rpc('verify_receipt', { p_code: c });
   const r = data && data[0];
-  if (error || !r) { $('#box').innerHTML = '<h2 class="no">❌ ไม่พบใบเสร็จนี้ในระบบ</h2>'; return; }
+  if (error || !r) {
+    box.innerHTML = '<h2 class="no">❌ ไม่พบใบเสร็จนี้ในระบบ</h2><p>กรุณาติดต่อกรรมการประปา</p>';
+    return;
+  }
+
+  const has = v => v !== null && v !== undefined && String(v).trim() !== '' && String(v).trim() !== '-';
+  const row = (k, v) => has(v) ? `<tr><th>${k}</th><td>${v}</td></tr>` : '';
+  const paidAmt = Number(r.paid_amount || 0);
   const paid = r.status === 'paid';
-  $('#box').innerHTML = `<h2 class="${paid ? 'ok' : 'no'}">${paid ? '✅ ชำระเงินแล้ว' : '⚠️ ยังไม่ได้ชำระเงิน'}</h2>
-    <p>เลขที่ <b>${esc(r.bill_no)}</b><br>บ้านเลขที่ ${esc(r.house_no)}<br>ประจำเดือน ${thMonth(r.period)}<br>
-    จำนวน <b>${money(r.amount)}</b> บาท</p>
-    ${paid ? `<p>รับเงินเมื่อ ${thDateTime(r.paid_at)}<br>${r.method === 'cash' ? 'เงินสด' : 'โอน'} · ผู้รับเงิน ${esc(r.received_name || '-')}</p>`
-           : '<p>ถ้าจ่ายเงินแล้วแต่ขึ้นข้อความนี้ กรุณาติดต่อกรรมการประปา</p>'}`;
+  const part = !paid && paidAmt > 0;
+  const voided = has(r.voided_receipt);
+
+  let head, cls;
+  if (paid)        { head = '✅ ชำระเงินแล้ว'; cls = 'ok'; }
+  else if (part)   { head = '🟠 ชำระบางส่วน'; cls = 'part'; }
+  else if (voided) { head = '❌ ใบเสร็จถูกยกเลิก'; cls = 'no'; }
+  else             { head = '⚠️ ยังไม่ได้ชำระเงิน'; cls = 'no'; }
+
+  const house = [has(r.house_seq) ? 'ลำดับ ' + esc(r.house_seq) : '',
+                 has(r.house_no) ? 'บ้านเลขที่ ' + esc(r.house_no) : ''].filter(Boolean).join(' · ');
+
+  let meter = '';
+  if (r.reset_type === 'new_meter') meter = `ใช้น้ำ ${esc(r.units)} หน่วย (เปลี่ยนมิเตอร์ใหม่)`;
+  else if (has(r.curr_reading)) meter = `${esc(r.prev_reading)} → ${esc(r.curr_reading)}<br>ใช้น้ำ ${esc(r.units)} หน่วย`;
+
+  let note = '';
+  if (paid && voided) {
+    note = `<div class="note warn">ใบเสร็จที่ใช้ได้คือเลขที่ <b>${esc(r.receipt_no)}</b><br>ถ้าใบในมือเป็นเลขที่ ${esc(r.voided_receipt)} ใบนั้นถูกยกเลิกแล้ว</div>`;
+  } else if (!paid && voided) {
+    note = `<div class="note bad">ใบเสร็จเลขที่ <b>${esc(r.voided_receipt)}</b> ถูกยกเลิกเมื่อ ${thDateTime(r.voided_at)}<br>บิลนี้ยังค้างชำระ กรุณาติดต่อกรรมการประปา</div>`;
+  } else if (!paid) {
+    note = '<div class="note warn">ถ้าจ่ายเงินแล้วแต่ขึ้นข้อความนี้ กรุณาติดต่อกรรมการประปา</div>';
+  }
+
+  box.innerHTML = `
+    <h2 class="${cls}">${head}</h2>
+    <p class="who">${esc(r.owner_name || '-')}</p>
+    ${house ? `<div class="sub">${house}</div>` : ''}
+    <table>
+      ${row('ประจำเดือน', thMonth(r.period))}
+      ${row('เลขที่บิล', esc(r.bill_no))}
+      ${paid || part ? row('เลขที่ใบเสร็จ', esc(r.receipt_no)) : ''}
+      ${row('เลขมิเตอร์', meter)}
+      ${row('ยอดบิล', money(r.amount) + ' บาท')}
+      ${part ? row('ชำระแล้ว', money(paidAmt) + ' บาท') : ''}
+      ${part ? row('คงค้าง', money(Number(r.amount) - paidAmt) + ' บาท') : ''}
+      ${paid || part ? row('รับเงินเมื่อ', thDateTime(r.paid_at)) : ''}
+      ${paid || part ? row('วิธีชำระ', r.method === 'cash' ? 'เงินสด' : 'โอน') : ''}
+      ${paid || part ? row('ผู้รับเงิน', esc(r.received_name)) : ''}
+    </table>
+    ${note}
+    <div class="foot">ข้อมูลจากระบบประปา ณ เวลาที่สแกน</div>`;
 })();
 </script>
 </body>
