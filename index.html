@@ -63,7 +63,20 @@ input,select{width:100%;padding:12px;font-size:17px;border:1px solid #c9d3de;bor
 .hnav{display:flex;gap:6px;margin-left:auto}
 .hbtn{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:76px;height:40px;padding:0 10px;border-radius:10px;background:rgba(255,255,255,.18);color:#fff;border:0;font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap;font-family:inherit}
 .hbtn.out{background:transparent;border:1.5px solid rgba(255,255,255,.55)}
-@media(max-width:480px){.hnav{width:100%}.hnav .hbtn{flex:1;min-width:0}}
+@media(max-width: 480px) {
+  .hnav { width: 100%; margin-left: 0; gap: 4px; }
+  .hnav .hbtn { flex: 1 1 0; min-width: 0; height: 54px; padding: 4px 2px;
+                flex-direction: column; gap: 2px; font-size: 12px;
+                border-radius: 9px; position: relative; }
+  .hnav .hbtn .ic { font-size: 19px; line-height: 1; }
+  .hnav .hbtn .tx { line-height: 1.1; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .hnav .hbtn .badge { position: absolute; top: 2px; right: 3px; margin: 0;
+                       font-size: 10px; min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; }
+}
+@media(max-width: 360px) {
+  .hnav .hbtn { font-size: 11px; }
+  .hnav .hbtn .ic { font-size: 17px; }
+}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:12px 16px;border-radius:12px;font-size:17px;font-weight:700;margin-top:10px;font-family:inherit}
 .btn.huge{min-height:64px;font-size:20px}
 .btn.sec,.btn.ghost{background:#fff!important;color:#334155!important;border:1.5px solid #cbd5e1!important}
@@ -248,12 +261,12 @@ body.kb #mcBox:not([open])>summary{padding:2px 10px}
   <h1>💧 จดมิเตอร์</h1>
   <span id="net" class="net">ออนไลน์</span>
   <nav class="hnav">
-    <button class="hbtn" id="btnQueue">📤 รอส่ง<span id="qCount" class="badge hidden">0</span></button>
-    <a class="hbtn" href="pay.html">💰 รับเงิน</a>
-    <a class="hbtn hidden" id="lnkDeposit" href="deposit.html">🏦 ฝากเงิน</a>
-    <a class="hbtn hidden" id="lnkAdmin" href="admin.html">⚙️ แอดมิน</a>
-    <button class="hbtn" id="btnPw">🔑 รหัส</button>
-    <button class="hbtn out" id="btnLogout">ออก</button>
+    <button class="hbtn" id="btnQueue"><span class="ic">📤</span><span class="tx">รอส่ง</span><span id="qCount" class="badge hidden">0</span></button>
+    <a class="hbtn" href="pay.html"><span class="ic">💰</span><span class="tx">รับเงิน</span></a>
+    <a class="hbtn hidden" id="lnkDeposit" href="deposit.html"><span class="ic">🏦</span><span class="tx">ฝากเงิน</span></a>
+    <a class="hbtn hidden" id="lnkAdmin" href="admin.html"><span class="ic">⚙️</span><span class="tx">แอดมิน</span></a>
+    <button class="hbtn" id="btnPw"><span class="ic">🔑</span><span class="tx">รหัส</span></button>
+    <button class="hbtn out" id="btnLogout"><span class="ic">🚪</span><span class="tx">ออก</span></button>
   </nav>
 </header>
 

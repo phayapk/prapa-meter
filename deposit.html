@@ -48,9 +48,15 @@
 </style>
 </head>
 <body>
+<header class="topbar">
+  <a class="btn light" id="dpBack" href="index.html" style="justify-self:start">&lt;หน้าจด</a>
+  <h1>🏦 ปิดยอดและฝากเงิน</h1>
+  <div class="right">
+    <button class="btn light" id="themeBtn" onclick="toggleTheme()">🌙 มืด</button>
+    <button class="btn light" onclick="location.reload()">⟳</button>
+  </div>
+</header>
 <div class="dp-wrap" id="dpApp">
-  <p><a id="dpBack" href="index.html">&lt;หน้าจด</a></p>
-  <h1>ปิดยอดประจำเดือน และนำเงินฝาก</h1>
 
   <div class="dp-card">
     <label>เดือน <select id="dpMonth"></select></label>
