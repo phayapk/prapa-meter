@@ -53,7 +53,7 @@
 </head>
 <body>
 <header class="topbar no-print">
-  <a class="btn light" href="admin.html" style="justify-self:start">&lt;&lt; แอดมิน</a>
+  <a class="btn light" href="admin.html" style="justify-self:start">&lt;&lt;  แอดมิน</a>
   <h1>🧾 บิลและใบเสร็จ</h1>
   <div class="right"><button class="btn light" id="themeBtn" onclick="toggleTheme()">🌙 มืด</button></div>
 </header>
@@ -184,7 +184,7 @@ async function loadMcFor(list) {
 }
 
 let HELD = [];
-const hx = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;&lt; ', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hx = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function renderHold() {
   const box = $('#holdBox');
   if (!box) return;
