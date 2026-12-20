@@ -49,7 +49,7 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="btn light" id="dpBack" href="index.html" style="justify-self:start">&lt;&lt;  หน้าจด</a>
+  <a class="btn light" id="dpBack" href="index.html" style="justify-self:start">&lt;&lt; หน้าจด</a>
   <h1>🏦 ปิดยอดและฝากเงิน</h1>
   <div class="right">
     <button class="btn light" id="themeBtn" onclick="toggleTheme()">🌙 มืด</button>
@@ -175,9 +175,9 @@
     var rr = await Promise.all([sb.rpc('is_treasurer'), sb.rpc('is_admin')]);
     isAdmin = rr[1].data === true;
     var bk = el('dpBack');
-    if (bk && isAdmin) { bk.textContent = '<แอดมิน'; bk.href = 'admin.html'; }
+    if (bk && isAdmin) { bk.textContent = '<< แอดมิน'; bk.href = 'admin.html'; }
     if (!(rr[0].data === true || isAdmin)) {
-      el('dpApp').innerHTML = '<div class="dp-card">หน้านี้สำหรับเหรัญญิกและผู้ดูแลระบบเท่านั้น<br><br><a href="index.html">&lt;&lt;  หน้าจด</a></div>';
+      el('dpApp').innerHTML = '<div class="dp-card">หน้านี้สำหรับเหรัญญิกและผู้ดูแลระบบเท่านั้น<br><br><a href="index.html">&lt;&lt; หน้าจด</a></div>';
       return;
     }
     var s = await sb.from('settings').select('bank_name, bank_account_no').eq('id', 1).maybeSingle();
