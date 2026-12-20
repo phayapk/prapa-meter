@@ -133,7 +133,7 @@
   function money(n) { return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function safe(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      return { '&': '&amp;', '<': '&lt;&lt; ', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
   function pad(n) { return String(n).padStart(2, '0'); }

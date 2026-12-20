@@ -184,7 +184,7 @@ async function loadMcFor(list) {
 }
 
 let HELD = [];
-const hx = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hx = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;&lt; ', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function renderHold() {
   const box = $('#holdBox');
   if (!box) return;

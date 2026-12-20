@@ -417,7 +417,7 @@ const S = { user:null, houses:[], readings:[], staff:[], settings:{}, rc:{}, hke
 
 // ================== ตัวช่วย ==================
 const $ = id => document.getElementById(id);
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;&lt; ','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => (v === null || v === undefined || v === '') ? null : Number(v);
 const fmt = (n, d = 0) => (n === null || n === undefined || isNaN(n)) ? '-' :
   Number(n).toLocaleString('th-TH', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -1186,7 +1186,7 @@ init();
 (function () {
   var TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
   function el(id) { return document.getElementById(id); }
-  function e(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function e(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;&lt; ', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function thDate(d) { return thD(d); }
   function thPeriod(d) { var p = String(d).split('-'); return TH[Number(p[1]) - 1] + ' ' + (Number(p[0]) + 543); }
 
