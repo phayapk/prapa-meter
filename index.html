@@ -239,6 +239,7 @@ body.kb #mcBox:not([open])>summary{padding:2px 10px}
 </style>
 <script src="thai-date.js"></script>
 <script src="dialog.js"></script>
+<script src="pw-toggle.js"></script>
 </head>
 <body>
 <div id="camBox" style="display:none;position:fixed;inset:0;background:#000;z-index:9999;flex-direction:column">
@@ -287,16 +288,17 @@ body.kb #mcBox:not([open])>summary{padding:2px 10px}
   <!-- ===== หน้ารายชื่อบ้านตามเส้นทาง ===== -->
   <section id="scrList" class="screen hidden">
     <div class="card">
-      <div class="row">
-        <div style="flex:1"><label>งวดเดือน</label>
-  <input type="hidden" id="month">
-  <div style="display:flex;gap:6px">
-    <select id="monthM" style="flex:2;min-width:0;padding:12px 8px"></select>
-    <select id="monthY" style="flex:1;min-width:84px;padding:12px 8px"></select>
+<div class="row">
+  <div style="flex:1;min-width:0"><label>งวดเดือน</label>
+    <input type="hidden" id="month">
+    <div style="display:flex;gap:6px;align-items:stretch">
+      <select id="monthM" style="flex:2;min-width:0;padding:12px 8px"></select>
+      <select id="monthY" style="flex:1;min-width:84px;padding:12px 8px"></select>
+      <button class="btn sec small" id="btnReload"
+              style="flex:0 0 auto;width:auto;min-height:0;margin:0;padding:0 12px">↻ โหลดใหม่</button>
+    </div>
   </div>
 </div>
-        <button class="btn sec small" id="btnReload">↻ โหลดใหม่</button>
-      </div>
       <div class="prog"><div id="progBar"></div></div>
       <div id="progress" class="mut"></div>
       <div id="cacheNote" class="mut small"></div>
@@ -1456,32 +1458,26 @@ document.getElementById('btnPw').addEventListener('click', async function () {
   const nav = document.querySelector('.hnav');
   if (!nav) return;
   const mq = matchMedia('(max-width: 480px)');
-  let busy = false;
 
   function fit() {
-    if (busy) return;
-    busy = true;
     nav.style.removeProperty('--navfs');
-    if (mq.matches) {
-      const tx = [...nav.querySelectorAll('.hbtn:not(.hidden) .tx')];
-      const fits = () => tx.every(t => t.scrollWidth <= t.clientWidth);
-      let fs = 22;
+    if (!mq.matches || nav.offsetWidth === 0) return;
+    const tx = [...nav.querySelectorAll('.hbtn:not(.hidden) .tx')];
+    const fits = () => tx.every(t => t.scrollWidth <= t.clientWidth - 2);
+    let fs = 22;
+    nav.style.setProperty('--navfs', fs + 'px');
+    while (fs > 10 && !fits()) {
+      fs -= 0.5;
       nav.style.setProperty('--navfs', fs + 'px');
-      while (fs > 10 && !fits()) {
-        fs -= 0.5;
-        nav.style.setProperty('--navfs', fs + 'px');
-      }
     }
-    busy = false;
   }
 
   let t;
-  const later = () => { clearTimeout(t); t = setTimeout(fit, 80); };
-  window.addEventListener('resize', later);
-  window.addEventListener('orientationchange', later);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  const later = () => { clearTimeout(t); t = setTimeout(fit, 60); };
+  new ResizeObserver(later).observe(nav);
   new MutationObserver(later).observe(nav, { subtree: true, attributes: true, attributeFilter: ['class'] });
-  fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+  window.addEventListener('orientationchange', later);
 })();
 </script>
 </body>
