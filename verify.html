@@ -23,19 +23,30 @@
   .note.bad{background:#fee2e2;color:#991b1b}
   .foot{color:#9ca3af;font-size:13px;margin-top:14px}
 </style>
-<script src="thai-date.js"></script>
-<script src="dialog.js"></script>
 </head>
 <body>
 <div class="box" id="box">กำลังตรวจสอบ...</div>
 <script>
 (async () => {
   const box = $('#box');
-  const c = new URLSearchParams(location.search).get('c');
-  if (!c) { box.textContent = 'ไม่พบรหัสใบเสร็จ'; return; }
-  const { data, error } = await sb.rpc('verify_receipt', { p_code: c });
+  const c = (new URLSearchParams(location.search).get('c') || '').trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c)) {
+    box.innerHTML = '<h2 class="no">❌ รหัสใบเสร็จไม่ถูกต้อง</h2><p>QR นี้ไม่ใช่ของระบบประปา หรือรหัสไม่ครบ กรุณาติดต่อกรรมการประปา</p>';
+    return;
+  }
+  let data = null, error = null;
+  try {
+    ({ data, error } = await sb.rpc('verify_receipt', { p_code: c }));
+  } catch (e) { error = e; }
+  if (error) {
+    console.error(error);
+    box.innerHTML = '<h2 class="part">📶 ตรวจสอบไม่สำเร็จ</h2>'
+      + '<p>เชื่อมต่อระบบไม่ได้ในขณะนี้ <b>ยังสรุปไม่ได้ว่าใบเสร็จถูกหรือผิด</b><br>ตรวจสัญญาณอินเทอร์เน็ตแล้วลองใหม่</p>'
+      + '<p><button type="button" onclick="location.reload()" style="font-size:18px;padding:10px 28px">ลองใหม่</button></p>';
+    return;
+  }
   const r = data && data[0];
-  if (error || !r) {
+  if (!r) {
     box.innerHTML = '<h2 class="no">❌ ไม่พบใบเสร็จนี้ในระบบ</h2><p>กรุณาติดต่อกรรมการประปา</p>';
     return;
   }
