@@ -74,6 +74,13 @@
           <label class="chip"><input type="radio" name="rf" value="all"> ทั้งหมด</label>
         </div></div>
     </div>
+        <div class="field no-print" style="margin-top:12px"><label for="q">🔎 ค้นหาบิล / ใบเสร็จ</label>
+      <div class="row">
+        <input id="q" class="in" type="search" autocomplete="off" placeholder="เลขบิล เลขใบเสร็จ ชื่อ หรือเลขมิเตอร์ · หลายรายการคั่นด้วย , เช่น 015, 120">
+        <button type="button" class="btn ghost" id="qClear">ล้าง</button>
+      </div>
+      <small id="qInfo" class="muted"></small>
+    </div>
     <div class="kpis"><div><small>จำนวนใบ</small><b id="kN">0</b></div><div><small>กระดาษ A4</small><b id="kP">0</b></div><div><small>ยอดรวม (บาท)</small><b id="kT">0</b></div></div>
 
     <div id="payBox">
@@ -303,24 +310,43 @@ function receiptCard(b) {
     </div></div>`;
 }
 
+const normQ = s => String(s ?? '').toLowerCase().replace(/\s+/g, '');
+function view() {
+  const el = $('#q');
+  const terms = (el ? el.value : '').split(/[,，]+/).map(normQ).filter(Boolean);
+  if (!terms.length) return BILLS;
+  return BILLS.filter(b => {
+    const h = (Array.isArray(b.households) ? b.households[0] : b.households) || {};
+    const hay = [b.bill_no, h.owner_name, h.meter_no, ...(b.payments || []).map(p => p.receipt_no)]
+      .map(normQ).join('|');
+    return terms.some(t => hay.includes(t));
+  });
+}
+
 function render() {
   const bill = MODE === 'bill', pays = bill ? payList() : [], empty = '<div class="slip"></div>';
+  const list = view();
   let html = '';
-  for (let i = 0; i < BILLS.length; i += 4) {
-    const cards = BILLS.slice(i, i + 4).map(b => bill ? billCard(b, pays) : receiptCard(b));
+  for (let i = 0; i < list.length; i += 4) {
+    const cards = list.slice(i, i + 4).map(b => bill ? billCard(b, pays) : receiptCard(b));
     while (cards.length < 4) cards.push(empty);
     html += `<div class="sheet">${cards.join('')}</div>`;
   }
-  $('#pages').innerHTML = html || '<p class="no-print muted" style="text-align:center">ไม่มีรายการในเดือนนี้</p>';
-  $('#kN').textContent = BILLS.length;
-  $('#kP').textContent = Math.ceil(BILLS.length / 4);
-  $('#kT').textContent = money(BILLS.reduce((a, b) => a + Number(b.amount), 0));
-    renderHold();
+  $('#pages').innerHTML = html || `<p class="no-print muted" style="text-align:center">${BILLS.length ? 'ไม่พบรายการที่ค้นหา' : 'ไม่มีรายการในเดือนนี้'}</p>`;
+  $('#kN').textContent = list.length;
+  $('#kP').textContent = Math.ceil(list.length / 4);
+  $('#kT').textContent = money(list.reduce((a, b) => a + Number(b.amount), 0));
+  const qi = $('#qInfo');
+  if (qi) qi.textContent = list.length === BILLS.length ? '' : `กำลังกรอง: แสดง ${list.length} จาก ${BILLS.length} ใบ (พิมพ์เฉพาะที่แสดง)`;
+  renderHold();
 }
 
 $('#mSel').onchange = loadBills; $('#ySel').onchange = loadBills; $('#onlyUnpaid').onchange = loadBills;
 document.querySelectorAll('input[name=rf]').forEach(r => r.onchange = loadBills);
 ['#optPhone', '#optTax', '#optBank'].forEach(s => $(s).onchange = render);
+let qTimer;
+$('#q').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(render, 200); };
+$('#qClear').onclick = () => { $('#q').value = ''; render(); $('#q').focus(); };
 ['#ppPhone', '#ppTax', '#ppName', '#bankCode', '#bankNo', '#bankAcc', '#sigName', '#sigTitle'].forEach(s => $(s).onchange = render);
 
 $('#bqFile').onchange = async e => {
@@ -371,9 +397,10 @@ $('#btnSave').onclick = async () => {
 };
 
 $('#btnPrint').onclick = async () => {
-  if (!BILLS.length) return toast('ไม่มีรายการให้พิมพ์', false);
+  const nShow = view().length;
+  if (!nShow) return toast('ไม่มีรายการให้พิมพ์', false);
   if (MODE === 'bill') {
-    if (HELD.length && !await bigAsk(`มี ${HELD.length} บ้านที่รอแอดมินตรวจ ซึ่งจะไม่ถูกพิมพ์ในรอบนี้\n\nพิมพ์เฉพาะ ${BILLS.length} ใบที่พร้อมไหม?`, { ok: '🖨 พิมพ์ที่พร้อม' })) return;
+    if (HELD.length && !await bigAsk(`มี ${HELD.length} บ้านที่รอแอดมินตรวจ ซึ่งจะไม่ถูกพิมพ์ในรอบนี้\n\nพิมพ์เฉพาะ ${nShow} ใบที่พร้อมไหม?`, { ok: '🖨 พิมพ์ที่พร้อม' })) return;
     if ($('#optBank').checked && !isThaiQR(BQ)) return toast('ยังไม่ได้อัปโหลด QR รับเงินของธนาคาร', false);
     if (!payList().length && !await bigAsk('ยังไม่ได้เลือกช่องทางชำระเงิน พิมพ์ต่อไหม?', { ok: '🖨 พิมพ์ต่อ' })
 ) return;
