@@ -158,15 +158,14 @@ async function load() {
     sb.from('bills').select('bill_no,period,amount,household_id,households(owner_name,meter_no)').eq('status', 'unpaid').order('period'),
     sb.from('payments').select('amount,method,paid_at,received_name,voided_at,void_reason,receipt_no,handover_id,bills(period,households(owner_name))')
       .eq('close_period', r.start).order('paid_at'),
-    sb.rpc('cash_status'),
     sb.from('staff').select('full_name,email').eq('is_treasurer', true).maybeSingle(),
   ]);
   if (my !== LOAD_N) return;
   const bad = res.find(x => x.error);
   if (bad) return toast('โหลดรายงานไม่สำเร็จ: ' + bad.error.message, false);
-  const [bills, arr, pays, cash, tres] = res.map(x => x.data);
+  const [bills, arr, pays, tres] = res.map(x => x.data);
 
-  // การส่งมอบ: เอาเฉพาะรายการที่มีเงินของงวดนี้อยู่ข้างใน (ไม่ใช่ตามวันที่สร้าง)
+  // การส่งมอบ: เอาเฉพาะรายการที่มีเงินของงวดนี้อยู่ข้างใน
   const hoIds = [...new Set((pays || []).map(p => p.handover_id).filter(Boolean))];
   let hos = [];
   if (hoIds.length) {
@@ -175,7 +174,21 @@ async function load() {
     if (h.error) return toast('โหลดรายการส่งมอบไม่สำเร็จ: ' + h.error.message, false);
     hos = h.data || [];
   }
-  D = { ym, bills: bills || [], arr: arr || [], pays: pays || [], hos, cash: cash || [], tres };
+
+  // สถานะเงินสดของงวดนี้: แยกตามผู้รับเงิน + สถานะการส่ง (ไม่ใช่ยอด ณ ตอนนี้)
+  const hoSt = new Map(hos.map(h => [h.id, h.status]));
+  const cm = new Map();
+  for (const p of pays || []) {
+    if (p.method !== 'cash' || p.voided_at) continue;
+    const kind = p.handover_id ? (hoSt.get(p.handover_id) || 'pending') : 'not_sent';
+    const holder = p.received_name || '-', k = holder + '|' + kind;
+    const c = cm.get(k) || { holder, kind, payment_count: 0, amount: 0 };
+    c.payment_count++; c.amount += Number(p.amount);
+    cm.set(k, c);
+  }
+  const cash = [...cm.values()].map(c => ({ ...c, amount: Math.round(c.amount * 100) / 100 }));
+
+  D = { ym, bills: bills || [], arr: arr || [], pays: pays || [], hos, cash, tres };
   render();
   loadClose(ym);
 }
@@ -238,8 +251,12 @@ function render() {
   const tn = D.tres ? [D.tres.full_name, D.tres.email].filter(Boolean) : [];
   X.cashHead = ['ผู้ถือเงิน', 'สถานะ', 'จำนวนรายการ', 'ยอด (บาท)'];
   X.cash = D.cash.map(c => [c.holder,
-    c.kind === 'pending' ? 'รอเหรัญญิกยืนยัน' : tn.includes(c.holder) ? 'เหรัญญิกถือไว้ (รับเอง)' : 'ยังไม่ส่งเหรัญญิก',
+    c.kind === 'not_sent' ? (tn.includes(c.holder) ? 'เหรัญญิกถือไว้ (รับเอง)' : 'ยังไม่ส่งเหรัญญิก')
+      : c.kind === 'pending' ? 'รอเหรัญญิกยืนยัน'
+      : c.kind === 'confirmed' ? 'ส่งเหรัญญิกแล้ว'
+      : (HO_TXT[c.kind] || c.kind),
     Number(c.payment_count), Number(c.amount)]);
+  X.cashFoot = ['รวม', '', sumOf(X.cash, r => r[2]), sumOf(X.cash, r => r[3])];
   X.hoHead = ['วันที่ส่ง', 'ผู้ส่ง', 'จำนวนรายการ', 'ยอด (บาท)', 'สถานะ', 'ผู้ตรวจรับ', 'วันที่ตรวจรับ', 'หมายเหตุ'];
   X.ho = D.hos.map(h => [thDateTime(h.created_at), h.from_name || '-', h.payment_count, Number(h.amount),
     HO_TXT[h.status], h.decided_name || '', h.decided_at ? thDateTime(h.decided_at) : '', h.note || '']);
@@ -259,8 +276,8 @@ function render() {
   $('#sDetail').innerHTML = tbl(X.detailHead, X.detail, [7], [0, 4, 5, 6], X.detailFoot);
   $('#sArr').innerHTML = tbl(X.arrHead, X.arr, [5], [0, 3], X.arrFoot);
   $('#sInc').innerHTML = tbl(X.incHead, X.inc, [6], [], X.incFoot);
-  $('#sCash').innerHTML = '<h3 style="margin:0 0 6px">เงินสดคงเหลือในมือ (ณ ตอนนี้)</h3>'
-    + tbl(X.cashHead, X.cash, [3], [2], ['รวม', '', sumOf(X.cash, r => r[2]), sumOf(X.cash, r => r[3])])
+  $('#sCash').innerHTML = '<h3 style="margin:0 0 6px">สถานะเงินสดของงวดนี้</h3>'
+    + (X.cash.length ? tbl(X.cashHead, X.cash, [3], [2], X.cashFoot) : '<p class="muted">ไม่มีการรับเงินสดในงวดนี้</p>')
     + '<h3 style="margin:14px 0 6px">การส่งมอบเงินของงวดนี้</h3>'
     + (X.ho.length ? tbl(X.hoHead, X.ho, [3], [2]) : '<p class="muted">ไม่มีการส่งมอบ (ผู้รับเงินเป็นเหรัญญิกเอง หรือยังไม่ได้ส่ง)</p>');
 }
@@ -288,19 +305,27 @@ function needXLSX() {
 $('#btnXls').onclick = async () => {
   if (!D || !D.X) return;
   try { await needXLSX(); } catch (e) { return toast(e.message, false); }  const X = D.X, wb = XLSX.utils.book_new(), title = [[ST.village_name || ''], ['รายงานค่าน้ำประปา ประจำเดือน ' + thMonth(D.ym + '-01')], []];
-  const add = (name, head, rows, foot, widths) => {
-    const ws = XLSX.utils.aoa_to_sheet([...title, head, ...rows, ...(foot ? [foot] : [])]);
+  const F0 = '#,##0', F2 = '#,##0.00';
+  const add = (name, head, rows, foot, widths, fmt) => {
+    const all = [...rows, ...(foot ? [foot] : [])];
+    const ws = XLSX.utils.aoa_to_sheet([...title, head, ...all]);
     ws['!cols'] = widths.map(w => ({ wch: w }));
+    if (fmt) all.forEach((row, i) => row.forEach((v, c) => {
+      const z = typeof fmt === 'function' ? fmt(row, c) : fmt[c];
+      const cell = ws[XLSX.utils.encode_cell({ r: title.length + 1 + i, c })];
+      if (z && cell && cell.t === 'n') cell.z = z;
+    }));
     XLSX.utils.book_append_sheet(wb, ws, name);
-  };
-  add('สรุป', ['รายการ', 'จำนวน', 'หน่วย'], X.sum, null, [32, 14, 14]);
-  add('รายบ้าน', X.detailHead, X.detail, X.detailFoot, [5, 14, 26, 16, 10, 10, 8, 12, 11, 14, 9, 20]);
-  add('ค้างชำระสะสม', X.arrHead, X.arr, X.arrFoot, [5, 26, 16, 11, 50, 14]);
-  add('เงินรับเข้า', X.incHead, X.inc, X.incFoot, [20, 16, 26, 18, 9, 20, 13, 30]);
-  add('เงินสดคงเหลือ', X.cashHead, X.cash, null, [26, 24, 14, 14]);
-  add('การส่งมอบ', X.hoHead, X.ho, null, [20, 24, 13, 13, 18, 20, 20, 30]);
-  if (D.C) add('ปิดยอดนำฝาก', ['รายการ', 'จำนวนเงิน (บาท)'], D.C.sum, null, [40, 18]);
-  if (D.C) add('รายจ่าย', D.C.exHead, D.C.ex, D.C.ex.length ? D.C.exFoot : null, [14, 16, 40, 20, 12, 14]);
+  };  
+    add('สรุป', ['รายการ', 'จำนวน', 'หน่วย'], X.sum, null, [32, 14, 14],
+    (row, c) => c !== 1 ? null : row[2] === 'บาท' ? F2 : row[2] === '%' ? '0.0' : F0);
+  add('รายบ้าน', X.detailHead, X.detail, X.detailFoot, [5, 14, 26, 16, 10, 10, 8, 12, 11, 14, 9, 20], { 6: F0, 7: F2 });
+  add('ค้างชำระสะสม', X.arrHead, X.arr, X.arrFoot, [5, 26, 16, 11, 50, 14], { 5: F2 });
+  add('เงินรับเข้า', X.incHead, X.inc, X.incFoot, [20, 16, 26, 18, 9, 20, 13, 30], { 6: F2 });
+  add('เงินสดของงวด', X.cashHead, X.cash, X.cash.length ? X.cashFoot : null, [26, 24, 14, 14], { 2: F0, 3: F2 });
+  add('การส่งมอบ', X.hoHead, X.ho, null, [20, 24, 13, 13, 18, 20, 20, 30], { 2: F0, 3: F2 });
+  add('ปิดยอดนำฝาก', ['รายการ', 'จำนวนเงิน (บาท)'], D.C.sum, null, [40, 18], { 1: F2 });
+  add('รายจ่าย', D.C.exHead, D.C.ex, D.C.ex.length ? D.C.exFoot : null, [14, 16, 40, 20, 12, 14], { 5: F2 });
   XLSX.writeFile(wb, `รายงานค่าน้ำ_${D.ym}.xlsx`);
 };
 </script>
