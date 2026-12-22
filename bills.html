@@ -203,7 +203,9 @@ function renderHold() {
   </div>`;
 }
 
+let BILL_N = 0;
 async function loadBills() {
+  const my = ++BILL_N, mode = MODE;
   const ym = pickerValue($('#mSel'), $('#ySel'));
   const [y, m] = ym.split('-').map(Number);
   const start = ym + '-01';
@@ -211,28 +213,31 @@ async function loadBills() {
   let q = sb.from('bills')
     .select('id,bill_no,period,units,price_per_unit,service_fee,amount,status,verify_code,households(owner_name,meter_no),readings(id,prev_reading,curr_reading,reset_type,meter_change_id),payments(paid_at,method,received_name,receipt_no,voided_at)')
     .gte('period', start).lt('period', end).order('bill_no');
-  if (MODE === 'bill' && $('#onlyUnpaid').checked) q = q.eq('status', 'unpaid');
-  if (MODE === 'rcpt') {
+  if (mode === 'bill' && $('#onlyUnpaid').checked) q = q.eq('status', 'unpaid');
+  if (mode === 'rcpt') {
     const f = document.querySelector('input[name=rf]:checked').value;
     if (f !== 'all') q = q.eq('status', f);
   }
   const { data, error } = await q;
+  if (my !== BILL_N) return;
   if (error) return toast('โหลดข้อมูลไม่สำเร็จ: ' + error.message, false);
   await loadMcFor(data);
-  let list = data || [];
-  HELD = [];
-  if (MODE === 'bill') {
+  if (my !== BILL_N) return;
+  let list = data || [], held = [];
+  if (mode === 'bill') {
     const { data: an, error: e2 } = await sb.rpc('reading_anomalies', { p_period: start });
+    if (my !== BILL_N) return;
     if (e2) {
-      BILLS = []; render();
+      HELD = []; BILLS = []; render();
       return bigTell('ตรวจรายการผิดปกติไม่สำเร็จ จึงยังพิมพ์ใบแจ้งไม่ได้\nกรุณาโหลดหน้าใหม่\n\n' + e2.message);
     }
     const hold = new Map((an || []).filter(a => !a.reviewed).map(a => [String(a.reading_id), a.reasons]));
     const rid = b => { const r = Array.isArray(b.readings) ? b.readings[0] : b.readings; return r ? String(r.id) : ''; };
-    HELD = list.filter(b => hold.has(rid(b))).map(b => ({ b, why: hold.get(rid(b)) }));
+    held = list.filter(b => hold.has(rid(b))).map(b => ({ b, why: hold.get(rid(b)) }));
     list = list.filter(b => !hold.has(rid(b)));
   }
-  BILLS = list; render();}
+  HELD = held; BILLS = list; render();
+}
 
 function payOpts() {
   const o = { phone: $('#optPhone').checked, tax: $('#optTax').checked, bank: $('#optBank').checked };
@@ -281,8 +286,33 @@ const rowsFull = function (b) {
 const paidOf = b => (b.payments || []).filter(p => !p.voided_at)
   .sort((a, c) => String(c.paid_at).localeCompare(String(a.paid_at)))[0] || null;
 
+// เก็บ QR ที่สร้างแล้วไว้ใช้ซ้ำ ไม่ต้องสร้างใหม่ทุกครั้งที่ค้นหา
+const QRC = new Map();
+function qrC(text, cls) {
+  const k = (cls || '') + '|' + text;
+  let v = QRC.get(k);
+  if (v === undefined) { v = cls ? qrImg(text, cls) : qrImg(text); QRC.set(k, v); }
+  return v;
+}
+// ลายเซ็น: ใช้ไฟล์เดียวร่วมกันทุกใบ แทนการฝังข้อมูลรูปยาว ๆ ซ้ำ 262 ครั้ง
+let sigKey = null, sigUrl = '';
+function sigSrc() {
+  if (SIG === sigKey) return sigUrl;
+  if (sigUrl.startsWith('blob:')) URL.revokeObjectURL(sigUrl);
+  sigKey = SIG; sigUrl = SIG;
+  try {
+    const [head, b64] = SIG.split(',');
+    if (/;base64$/.test(head)) {
+      const bin = atob(b64), a = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      sigUrl = URL.createObjectURL(new Blob([a], { type: (head.match(/^data:([^;]+)/) || [])[1] || 'image/png' }));
+    }
+  } catch (e) { sigUrl = SIG; }
+  return sigUrl;
+}
+
 function billCard(b, pays) {
-  const qrs = pays.map(p => `<div>${qrImg(p.make(b.amount))}<b>${esc(p.t)}</b><br>${esc(p.id || '')}<br>${esc(p.name || '')}</div>`).join('');
+  const qrs = pays.map(p => `<div>${qrC(p.make(b.amount))}<b>${esc(p.t)}</b><br>${esc(p.id || '')}<br>${esc(p.name || '')}</div>`).join('');
   return `<div class="slip">${header('ใบแจ้งค่าน้ำประปา')}${who(b)}
     <table>${rowsFull(b)}</table>
     <div class="note">1 หน่วย = 1 ลูกบาศก์เมตร (ลบ.ม.)</div>
@@ -304,23 +334,31 @@ function receiptCard(b) {
     <div class="word">(${bahtText(b.amount)})</div>
     ${payLine}
     <div class="foot">
-      <div style="text-align:center">${qrImg(vurl, 'vqr')}<div>สแกนตรวจสอบ</div></div>
-      <div class="sig">${SIG ? `<img src="${SIG}" alt="">` : '<div style="height:13mm"></div>'}
+      <div style="text-align:center">${qrC(vurl, 'vqr')}<div>สแกนตรวจสอบ</div></div>
+      <div class="sig">${SIG ? `<img src="${sigSrc()}" alt="">` : '<div style="height:13mm"></div>'}
         <div>(${esc($('#sigName').value)})</div><div>${esc($('#sigTitle').value)}</div></div>
     </div></div>`;
 }
 
 const normQ = s => String(s ?? '').toLowerCase().replace(/\s+/g, '');
+const seqOf = no => { const m = String(no || '').match(/-(\d+(?:-\d+)?)$/); return m ? m[1] : ''; };
+function matchTerm(b, t) {
+  const h = (Array.isArray(b.households) ? b.households[0] : b.households) || {};
+  const rcpts = (b.payments || []).map(p => normQ(p.receipt_no)).filter(Boolean);
+  const m = t.match(/^(\d{1,3})(?:-(\d+))?$/);
+  if (m) {                                   // 1–3 หลัก = ลำดับบิล, 120-2 = เลขใบเสร็จออกใหม่
+    const s = m[1].padStart(3, '0');
+    return m[2] ? rcpts.some(r => seqOf(r) === s + '-' + m[2]) : seqOf(b.bill_no) === s;
+  }
+  if (t.includes('/')) return normQ(b.bill_no).includes(t) || rcpts.some(r => r.includes(t));
+  if (/^\d+$/.test(t)) return normQ(h.meter_no).includes(t);   // 4 หลักขึ้นไป = เลขมิเตอร์
+  return normQ(h.owner_name).includes(t) || normQ(h.meter_no).includes(t);
+}
 function view() {
   const el = $('#q');
   const terms = (el ? el.value : '').split(/[,，]+/).map(normQ).filter(Boolean);
   if (!terms.length) return BILLS;
-  return BILLS.filter(b => {
-    const h = (Array.isArray(b.households) ? b.households[0] : b.households) || {};
-    const hay = [b.bill_no, h.owner_name, h.meter_no, ...(b.payments || []).map(p => p.receipt_no)]
-      .map(normQ).join('|');
-    return terms.some(t => hay.includes(t));
-  });
+  return BILLS.filter(b => terms.some(t => matchTerm(b, t)));
 }
 
 function render() {
@@ -397,16 +435,15 @@ $('#btnSave').onclick = async () => {
 };
 
 $('#btnPrint').onclick = async () => {
-  const nShow = view().length;
+  const list = view(), nShow = list.length;
   if (!nShow) return toast('ไม่มีรายการให้พิมพ์', false);
   if (MODE === 'bill') {
     if (HELD.length && !await bigAsk(`มี ${HELD.length} บ้านที่รอแอดมินตรวจ ซึ่งจะไม่ถูกพิมพ์ในรอบนี้\n\nพิมพ์เฉพาะ ${nShow} ใบที่พร้อมไหม?`, { ok: '🖨 พิมพ์ที่พร้อม' })) return;
     if ($('#optBank').checked && !isThaiQR(BQ)) return toast('ยังไม่ได้อัปโหลด QR รับเงินของธนาคาร', false);
-    if (!payList().length && !await bigAsk('ยังไม่ได้เลือกช่องทางชำระเงิน พิมพ์ต่อไหม?', { ok: '🖨 พิมพ์ต่อ' })
-) return;
-  } else if (document.querySelector('input[name=rf]:checked').value !== 'paid') {
-    if (!await bigAsk('มีใบเสร็จของบิลที่ยังไม่ชำระ ซึ่งมีลายเซ็นแล้ว\nต้องเก็บไว้กับสตาฟ และยื่นให้หลังรับเงินเท่านั้น\n\nพิมพ์ต่อไหม?', { ok: '🖨 พิมพ์ต่อ' })
-) return;
+    if (!payList().length && !await bigAsk('ยังไม่ได้เลือกช่องทางชำระเงิน พิมพ์ต่อไหม?', { ok: '🖨 พิมพ์ต่อ' })) return;
+  } else {
+    const nUnpaid = list.filter(b => b.status !== 'paid').length;
+    if (nUnpaid && !await bigAsk(`ในชุดที่จะพิมพ์มีใบเสร็จของบิลที่ยังไม่ชำระ ${nUnpaid} ใบ ซึ่งมีลายเซ็นแล้ว\nต้องเก็บไว้กับสตาฟ และยื่นให้หลังรับเงินเท่านั้น\n\nพิมพ์ต่อไหม?`, { ok: '🖨 พิมพ์ต่อ' })) return;
   }
   window.print();
 };
