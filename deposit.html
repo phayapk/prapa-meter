@@ -13,36 +13,40 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="common.js"></script>
 <style>
-.dp-wrap{max-width:760px;margin:0 auto;padding:12px}
-.dp-wrap h1{font-size:1.5rem}
-.dp-card{border:1px solid rgba(128,128,128,.35);border-radius:12px;padding:14px;margin:12px 0}
-.dp-card > label select{font-size:1.15rem;padding:8px;margin-left:6px}
+.dp-wrap{max-width:960px;margin:0 auto;padding:14px}
+.dp-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.dp-card h2{margin:0 0 12px;font-size:18px}
+.dp-card h3{margin:18px 0 4px;padding-top:14px;border-top:1px dashed var(--line);font-size:16px}
+.dp-card > label{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--mut)}
+.dp-card select,.dp-form input,.dp-form textarea,.dp-form select{width:100%;box-sizing:border-box;padding:8px 12px;margin-top:4px;font-family:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--inp);color:var(--ink)}
+.dp-card > label select{flex:1;max-width:320px;margin-top:0;font-size:18px;font-weight:400;color:var(--ink)}
+.dp-card select:focus,.dp-form input:focus,.dp-form textarea:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px var(--soft)}
 .dp-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.dp-muted{opacity:.65}
-.dp-warn{color:#d35400;font-size:.95rem;margin-top:4px}
-.dp-table{width:100%;border-collapse:collapse}
-.dp-table th,.dp-table td{padding:7px 4px;border-bottom:1px solid rgba(128,128,128,.25);text-align:left;vertical-align:top}
-.dp-table td.dp-num{text-align:right}
-.dp-total td{border-top:2px solid rgba(128,128,128,.5);font-size:1.05rem}
-.dp-net td{border-top:2px solid rgba(128,128,128,.5);font-size:1.3rem;color:#1565c0}
-.dp-neg,.dp-net.dp-neg td{color:#c62828}
-[data-theme=dark] .dp-net td{color:#64b5f6}
-[data-theme=dark] .dp-neg,[data-theme=dark] .dp-net.dp-neg td{color:#ff5c5c}
+.dp-muted{color:var(--mut)}
+.dp-warn{color:var(--warn);font-size:.95rem;margin-top:4px}
+.dp-table{width:100%;border-collapse:collapse;font-size:15px}
+.dp-table th,.dp-table td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.dp-table th{background:var(--soft);color:var(--mut);white-space:nowrap}
+.dp-table td.dp-num,.dp-table th.dp-num{text-align:right}
+.dp-total td{border-top:2px solid var(--ink);font-weight:700;font-size:1.05rem}
+.dp-net td{border-top:2px solid var(--ink);font-size:1.3rem;font-weight:700;color:var(--pri)}
+.dp-neg,.dp-net.dp-neg td{color:var(--bad)}
 .dp-net.dp-zero td{color:inherit}
-.dp-ok,.dp-info,.dp-bad{border-radius:10px;padding:10px 12px;margin:10px 0;font-weight:600}
-.dp-ok{background:rgba(46,125,50,.15)}
-.dp-info{background:rgba(21,101,192,.12)}
-.dp-bad{background:rgba(198,40,40,.15);color:#c62828}
+.dp-ok,.dp-info,.dp-bad{border-radius:10px;padding:10px 12px;margin:10px 0;font-weight:700}
+.dp-ok{background:rgba(95,154,76,.16);border-left:4px solid var(--ok)}
+.dp-info{background:var(--soft);border-left:4px solid var(--gold)}
+.dp-bad{background:rgba(224,106,85,.14);border-left:4px solid var(--bad);color:var(--bad)}
 .dp-void td{opacity:.5;text-decoration:line-through}
-.dp-form label{display:block;margin-top:10px;font-weight:600}
-.dp-form input,.dp-form textarea,.dp-form select{width:100%;box-sizing:border-box;padding:8px;font-size:1rem;margin-top:4px}
-.dp-btn{padding:6px 12px;border-radius:8px;border:1px solid rgba(128,128,128,.5);cursor:pointer;font-size:.95rem;background:transparent;color:inherit;margin:2px 0}
-.dp-del{color:#c62828;border-color:#ef9a9a}
-.dp-btn-main{display:block;width:100%;margin-top:14px;padding:12px;background:#1e88e5;color:#fff;border:none;border-radius:8px;font-size:1.05rem;font-weight:700;cursor:pointer}
-.dp-btn-main:disabled{opacity:.5}
+.dp-form label{display:block;margin-top:12px;font-size:14px;font-weight:700;color:var(--mut)}
+.dp-btn{display:inline-flex;align-items:center;gap:4px;min-height:38px;padding:6px 12px;margin:2px 0;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;font-size:.95rem;font-weight:700;cursor:pointer}
+.dp-btn:hover{border-color:var(--gold)}
+.dp-del{color:var(--bad);border-color:var(--bad)}
+.dp-btn-main{display:block;width:100%;min-height:52px;margin-top:16px;padding:12px;border:none;border-radius:12px;background:var(--pri);color:#fff;font-family:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.dp-btn-main:hover{filter:brightness(1.08)}
+.dp-btn-main:disabled{opacity:.5;cursor:default}
 .dp-prev{display:none;max-width:100%;max-height:320px;margin-top:8px;border-radius:8px}
-.dp-form label.dp-file{display:inline-block;margin:6px 10px 0 0;font-weight:700;padding:10px 16px;font-size:1rem}
-.dp-file-row{margin-top:10px}
+.dp-form label.dp-file{display:inline-flex;margin:6px 10px 0 0;padding:10px 16px;font-size:1rem;color:var(--ink)}
+.dp-file-row{margin-top:12px}
 #dpOverlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;align-items:center;justify-content:center;padding:12px;cursor:pointer}
 #dpOverlay img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
@@ -172,7 +176,8 @@
   async function init() {
     var ses = await sb.auth.getSession();
     if (!ses.data.session) { await bigTell('กรุณาเข้าสู่ระบบก่อน'); location.href = 'index.html'; return; }
-    var rr = await Promise.all([sb.rpc('is_treasurer'), sb.rpc('is_admin')]);
+    var rr = await Promise.all([sb.rpc('is_treasurer'), sb.rpc('is_admin'),
+      sb.from('settings').select('bank_name, bank_account_no').eq('id', 1).maybeSingle()]);
     isAdmin = rr[1].data === true;
     var bk = el('dpBack');
     if (bk && isAdmin) { bk.textContent = '<< แอดมิน'; bk.href = 'admin.html'; }
@@ -180,36 +185,41 @@
       el('dpApp').innerHTML = '<div class="dp-card">หน้านี้สำหรับเหรัญญิกและผู้ดูแลระบบเท่านั้น<br><br><a href="index.html">&lt;&lt; หน้าจด</a></div>';
       return;
     }
-    var s = await sb.from('settings').select('bank_name, bank_account_no').eq('id', 1).maybeSingle();
+    var s = rr[2];
     el('dpBank').value = localStorage.getItem('dp_bank') || (s.data && s.data.bank_name) || '';
     el('dpAcct').value = localStorage.getItem('dp_acct') || (s.data && s.data.bank_account_no) || '';
     fillMonths();
     await Promise.all([load(), loadHistory()]);
   }
 
+  var loadSeq = 0;
   async function load() {
-    month = el('dpMonth').value;
+    var my = ++loadSeq, m = el('dpMonth').value;
+    month = m; S = null;
     el('dpSum').innerHTML = '<tr><td class="dp-muted">กำลังโหลด…</td></tr>';
     var res = await Promise.all([
-      sb.rpc('month_close_summary', { p_month: month }),
+      sb.rpc('month_close_summary', { p_month: m }),
       sb.from('expenses').select('id, spent_on, category, amount, note, slip_path, created_name')
-        .eq('period', month).order('spent_on').order('id')
+        .eq('period', m).order('spent_on').order('id')
     ]);
+    if (my !== loadSeq) return;
     if (res[0].error) return bigTell('โหลดยอดไม่สำเร็จ\n' + res[0].error.message);
     if (res[1].error) return bigTell('โหลดรายจ่ายไม่สำเร็จ\n' + res[1].error.message);
-    S = (res[0].data || [])[0] || null;
-    if (!S) return bigTell('ไม่พบข้อมูลของเดือนนี้\nบัญชีนี้อาจไม่มีสิทธิ์');
-    if (S.deposit_id) {   // ปิดยอดแล้ว ใช้ตัวเลขที่บันทึกไว้ตอนปิด
+    var s = (res[0].data || [])[0] || null;
+    if (!s) return bigTell('ไม่พบข้อมูลของเดือนนี้\nบัญชีนี้อาจไม่มีสิทธิ์');
+    if (s.deposit_id) {
       var d = await sb.from('bank_deposits')
         .select('kind, expected_amount, cash_total, transfer_total, treasurer_pct, treasurer_fee, admin_fee, maintenance, electricity')
-        .eq('id', S.deposit_id).maybeSingle();
+        .eq('id', s.deposit_id).maybeSingle();
+      if (my !== loadSeq) return;
       if (d.data) {
         ['cash_total', 'transfer_total', 'treasurer_pct', 'treasurer_fee', 'admin_fee', 'maintenance', 'electricity']
-          .forEach(function (k) { if (d.data[k] != null) S[k] = d.data[k]; });
-        S.income_total = Number(S.cash_total) + Number(S.transfer_total);
-        S.net = (d.data.kind === 'withdraw' ? -1 : 1) * Number(d.data.expected_amount);
+          .forEach(function (k) { if (d.data[k] != null) s[k] = d.data[k]; });
+        s.income_total = Number(s.cash_total) + Number(s.transfer_total);
+        s.net = (d.data.kind === 'withdraw' ? -1 : 1) * Number(d.data.expected_amount);
       }
     }
+    S = s;
     renderSum(); renderExp(res[1].data || []); renderForm();
   }
 
@@ -388,15 +398,18 @@
     if (!ok) return;
     var btn = el('dpSave'), old = btn.textContent;
     btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+    var path = null, saved = false;
     try {
-      var path = await upload(d.slice(0, 7), slipBlob);
+      path = await upload(d.slice(0, 7), slipBlob);
       var r = await sb.rpc('create_month_deposit', {
         p_month: month, p_amount: amount, p_deposit_date: d, p_slip_path: path,
         p_bank_name: el('dpBank').value.trim() || null,
         p_account_no: el('dpAcct').value.trim() || null,
         p_note: note || null
       });
-      if (r.error) throw r.error;
+            if (r.error) throw r.error;
+      saved = true;
+
       localStorage.setItem('dp_bank', el('dpBank').value.trim());
       localStorage.setItem('dp_acct', el('dpAcct').value.trim());
       await bigTell('✅ ปิดยอดเดือน' + monthLabel(month) + ' เรียบร้อย');
@@ -404,6 +417,7 @@
       el('dpPreview').style.display = 'none'; amountTouched = false;
       await Promise.all([load(), loadHistory()]);
     } catch (err) {
+      if (path && !saved) sb.storage.from('deposit-slips').remove([path]).catch(function () {});
       await bigTell('บันทึกไม่สำเร็จ\n' + (err.message || err));
     } finally { btn.disabled = false; btn.textContent = old; }
   });
