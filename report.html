@@ -9,7 +9,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="common.js"></script>
 <style>
   .tbl{width:100%;border-collapse:collapse;font-size:14px}
@@ -149,26 +148,37 @@ async function loadClose(ym) {
     + (dep ? '' : '<p class="muted" style="margin-top:6px">ตัวเลขอาจเปลี่ยนได้จนกว่าจะปิดยอด</p>');
 }
 
+let LOAD_N = 0;
 async function load() {
+  const my = ++LOAD_N;
   const ym = pickerValue($('#mSel'), $('#ySel')), r = range(ym);
   const res = await Promise.all([
     sb.from('bills').select('id,bill_no,period,units,amount,status,households(owner_name,meter_no),readings(prev_reading,curr_reading),payments(amount,method,paid_at,received_name,voided_at)')
       .gte('period', r.start).lt('period', r.end).order('bill_no'),
     sb.from('bills').select('bill_no,period,amount,household_id,households(owner_name,meter_no)').eq('status', 'unpaid').order('period'),
-    sb.from('payments').select('amount,method,paid_at,received_name,voided_at,void_reason,receipt_no,bills(period,households(owner_name))')
+    sb.from('payments').select('amount,method,paid_at,received_name,voided_at,void_reason,receipt_no,handover_id,bills(period,households(owner_name))')
       .eq('close_period', r.start).order('paid_at'),
-    sb.from('cash_handovers').select('*').gte('created_at', r.tStart).lt('created_at', r.tEnd).order('created_at'),
     sb.rpc('cash_status'),
     sb.from('staff').select('full_name,email').eq('is_treasurer', true).maybeSingle(),
   ]);
+  if (my !== LOAD_N) return;
   const bad = res.find(x => x.error);
   if (bad) return toast('โหลดรายงานไม่สำเร็จ: ' + bad.error.message, false);
-  const [bills, arr, pays, hos, cash, tres] = res.map(x => x.data);
-  D = { ym, bills: bills || [], arr: arr || [], pays: pays || [], hos: hos || [], cash: cash || [], tres };
+  const [bills, arr, pays, cash, tres] = res.map(x => x.data);
+
+  // การส่งมอบ: เอาเฉพาะรายการที่มีเงินของงวดนี้อยู่ข้างใน (ไม่ใช่ตามวันที่สร้าง)
+  const hoIds = [...new Set((pays || []).map(p => p.handover_id).filter(Boolean))];
+  let hos = [];
+  if (hoIds.length) {
+    const h = await sb.from('cash_handovers').select('*').in('id', hoIds).order('created_at');
+    if (my !== LOAD_N) return;
+    if (h.error) return toast('โหลดรายการส่งมอบไม่สำเร็จ: ' + h.error.message, false);
+    hos = h.data || [];
+  }
+  D = { ym, bills: bills || [], arr: arr || [], pays: pays || [], hos, cash: cash || [], tres };
   render();
   loadClose(ym);
 }
-
 // ตาราง: mi = คอลัมน์เงิน, ni = คอลัมน์ตัวเลข (ชิดขวา)
 function tbl(head, rows, mi = [], ni = [], foot = null) {
   const cell = (v, i, t = 'td') => {
@@ -208,7 +218,7 @@ function render() {
     ['ชำระแล้ว', paid.length, 'บ้าน'], ['ยอดที่ชำระแล้ว', got, 'บาท'],
     ['ค้างชำระ', unpaid.length, 'บ้าน'], ['ยอดค้างชำระ', owe, 'บาท'],
     ['อัตราการเก็บเงิน', pct, '%'],
-    ['เงินรับเข้าในเดือน: เงินสด', inCash, 'บาท'], ['เงินรับเข้าในเดือน: โอน', inTr, 'บาท'],
+    ['เงินรับเข้างวดนี้: เงินสด', inCash, 'บาท'], ['เงินรับเข้างวดนี้: โอน', inTr, 'บาท'],
     ['ค้างชำระสะสมทุกเดือน', arrTotal, 'บาท'],
   ];
   X.detailHead = ['#', 'เลขที่บิล', 'ชื่อ', 'หมายเลขมิเตอร์', 'ครั้งก่อน', 'ครั้งนี้', 'หน่วย', 'ยอด (บาท)', 'สถานะ', 'วันที่ชำระ', 'วิธี', 'ผู้รับเงิน'];
@@ -244,14 +254,15 @@ function render() {
       <div><small>ค้างชำระ (บาท)</small><b>${money(owe)}</b></div></div>
     <div class="kpis">
       <div><small>บ้านที่ออกบิล</small><b>${B.length}</b></div>
-      <div><small>หน่วยรวม</small><b>${units}</b></div>
+      <div><small>หน่วยรวม</small><b>${Number(units).toLocaleString('en-US')}</b></div>
       <div><small>เก็บได้</small><b>${pct}%</b></div></div>` + tbl(['รายการ', 'จำนวน', 'หน่วย'], X.sum, [1]);
   $('#sDetail').innerHTML = tbl(X.detailHead, X.detail, [7], [0, 4, 5, 6], X.detailFoot);
   $('#sArr').innerHTML = tbl(X.arrHead, X.arr, [5], [0, 3], X.arrFoot);
   $('#sInc').innerHTML = tbl(X.incHead, X.inc, [6], [], X.incFoot);
   $('#sCash').innerHTML = '<h3 style="margin:0 0 6px">เงินสดคงเหลือในมือ (ณ ตอนนี้)</h3>'
     + tbl(X.cashHead, X.cash, [3], [2], ['รวม', '', sumOf(X.cash, r => r[2]), sumOf(X.cash, r => r[3])])
-    + '<h3 style="margin:14px 0 6px">การส่งมอบในเดือนนี้</h3>' + tbl(X.hoHead, X.ho, [3], [2]);
+    + '<h3 style="margin:14px 0 6px">การส่งมอบเงินของงวดนี้</h3>'
+    + (X.ho.length ? tbl(X.hoHead, X.ho, [3], [2]) : '<p class="muted">ไม่มีการส่งมอบ (ผู้รับเงินเป็นเหรัญญิกเอง หรือยังไม่ได้ส่ง)</p>');
 }
 
 $('#btnPdf').onclick = () => {
@@ -260,9 +271,23 @@ $('#btnPdf').onclick = () => {
   window.print(); document.title = t;
 };
 
-$('#btnXls').onclick = () => {
+window.addEventListener('beforeprint', () => { $('#phT').textContent = thDateTime(new Date()); });
+
+let xlsxP = null;
+function needXLSX() {
+  if (window.XLSX) return Promise.resolve();
+  return xlsxP ||= new Promise((ok, bad) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    s.onload = ok;
+    s.onerror = () => { xlsxP = null; s.remove(); bad(new Error('โหลดตัวสร้าง Excel ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่')); };
+    document.head.appendChild(s);
+  });
+}
+
+$('#btnXls').onclick = async () => {
   if (!D || !D.X) return;
-  const X = D.X, wb = XLSX.utils.book_new(), title = [[ST.village_name || ''], ['รายงานค่าน้ำประปา ประจำเดือน ' + thMonth(D.ym + '-01')], []];
+  try { await needXLSX(); } catch (e) { return toast(e.message, false); }  const X = D.X, wb = XLSX.utils.book_new(), title = [[ST.village_name || ''], ['รายงานค่าน้ำประปา ประจำเดือน ' + thMonth(D.ym + '-01')], []];
   const add = (name, head, rows, foot, widths) => {
     const ws = XLSX.utils.aoa_to_sheet([...title, head, ...rows, ...(foot ? [foot] : [])]);
     ws['!cols'] = widths.map(w => ({ wch: w }));
