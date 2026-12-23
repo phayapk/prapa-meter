@@ -246,17 +246,6 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
     <label class="block text-sm">บังคับให้ผู้จดยืนยันเมื่อใช้น้ำเกิน (หน่วย / เดือน): ต้องติ๊ก "ตรวจดูมิเตอร์แล้ว" ก่อนบันทึก
       <input id="sConfirm" type="number" step="1" min="1" class="inp mt-1"></label>
 
-    <h3 class="font-bold pt-3">🔍 เกณฑ์ตรวจเลขผิดปกติ (เทียบกับเดือนก่อน)</h3>
-    <label class="block text-sm">ใช้มากผิดปกติ: มากกว่าเดือนก่อนกี่เท่าขึ้นไป
-      <input id="sHiRatio" type="number" step="0.1" min="1" class="inp mt-1"></label>
-    <label class="block text-sm">และต้องเพิ่มขึ้นอย่างน้อย (หน่วย)
-      <input id="sHiAdd" type="number" step="1" min="0" class="inp mt-1"></label>
-    <label class="block text-sm">ใช้น้อยผิดปกติ: น้อยกว่าเดือนก่อนกี่เท่า (0.5 = ครึ่งหนึ่ง)
-      <input id="sLoRatio" type="number" step="0.05" min="0" max="1" class="inp mt-1"></label>
-    <label class="block text-sm">ตรวจ "ใช้น้อย" เฉพาะบ้านที่เดือนก่อนใช้อย่างน้อย (หน่วย)
-      <input id="sLoMin" type="number" step="1" min="0" class="inp mt-1"></label>
-    <label class="flex items-center gap-2 text-sm"><input id="sZero" type="checkbox"> แจ้งเตือนเมื่อใช้ 0 หน่วย</label>
-
     <h3 class="font-bold pt-3">💼 ค่าใช้จ่ายที่หักก่อนนำฝาก</h3>
     <label class="block text-sm">ค่าดำเนินการเหรัญญิก (% ของเงินค่าน้ำที่เก็บได้)
       <input id="sTreasPct" type="number" step="0.01" min="0" max="100" class="inp mt-1" oninput="dedCalc()"></label>
@@ -929,11 +918,6 @@ function renderSettings() {
   $('sFee').value = s.service_fee ?? 0;
   $('sWarn').value = s.high_usage_warn ?? 100;
   $('sConfirm').value = s.confirm_units_over ?? 500;
-  $('sHiRatio').value = s.anomaly_high_ratio ?? 2;
-  $('sHiAdd').value = s.anomaly_high_min_add ?? 10;
-  $('sLoRatio').value = s.anomaly_low_ratio ?? 0.5;
-  $('sLoMin').value = s.anomaly_low_min_prev ?? 10;
-  $('sZero').checked = s.anomaly_flag_zero !== false;
   $('sTreasPct').value = s.treasurer_fee_pct ?? 25;
   $('sAdminFee').value = s.admin_fee ?? 1000;
   $('sUpdated').textContent = s.updated_at ? 'แก้ไขล่าสุด ' + thTime(s.updated_at) : '';
@@ -982,24 +966,17 @@ async function saveSettings() {
     service_fee: num('sFee'),
     high_usage_warn: num('sWarn'),
     confirm_units_over: num('sConfirm'),
-    anomaly_high_ratio: num('sHiRatio'),
-    anomaly_high_min_add: num('sHiAdd'),
-    anomaly_low_ratio: num('sLoRatio'),
-    anomaly_low_min_prev: num('sLoMin'),
-    anomaly_flag_zero: $('sZero').checked,
     treasurer_fee_pct: num('sTreasPct'),
     admin_fee: num('sAdminFee')
   };
 
   const bad = [];
   if (!p.village_name) bad.push('กรุณาใส่ชื่อหมู่บ้าน');
-  ['price_per_unit', 'min_charge', 'service_fee', 'anomaly_high_min_add', 'anomaly_low_min_prev', 'admin_fee']
+  ['price_per_unit', 'min_charge', 'service_fee', 'admin_fee']
     .forEach(k => { if (!(p[k] >= 0)) bad.push(RATE_FIELDS.find(f => f[0] === k)[1] + ' ต้องเป็นตัวเลข 0 ขึ้นไป'); });
   if (!(Number.isInteger(p.high_usage_warn) && p.high_usage_warn >= 1)) bad.push('"เตือนผู้จดเมื่อเกิน" ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป');
   if (!(Number.isInteger(p.confirm_units_over) && p.confirm_units_over >= 1 && p.confirm_units_over <= 99999)) bad.push('"บังคับยืนยันเมื่อเกิน" ต้องเป็นจำนวนเต็ม 1–99999');
   else if (p.confirm_units_over <= p.high_usage_warn) bad.push('"บังคับยืนยันเมื่อเกิน" ต้องมากกว่า "เตือนผู้จดเมื่อเกิน"');
-  if (!(p.anomaly_high_ratio > 1)) bad.push('"ใช้มากผิดปกติ" ต้องมากกว่า 1 เท่า เช่น 2');
-  if (!(p.anomaly_low_ratio > 0 && p.anomaly_low_ratio < 1)) bad.push('"ใช้น้อยผิดปกติ" ต้องมากกว่า 0 และน้อยกว่า 1 เช่น 0.5');
   if (!(p.treasurer_fee_pct >= 0 && p.treasurer_fee_pct <= 100)) bad.push('ค่าดำเนินการเหรัญญิกต้องอยู่ระหว่าง 0–100%');
   if (bad.length) return bigTell('บันทึกไม่ได้\n\n• ' + bad.join('\n• '));
 
@@ -1007,6 +984,7 @@ async function saveSettings() {
   const show = (k, v, u) => typeof v === 'boolean' ? (v ? 'เปิด' : 'ปิด')
     : (v === null || v === undefined || v === '') ? '-' : (typeof v === 'number' ? fmt(v, Number.isInteger(v) ? 0 : 2) : v) + (u ? ' ' + u : '');
   const changes = RATE_FIELDS.filter(([k]) => {
+        if (!(k in p)) return false;
     const a = old[k], b = p[k];
     if (typeof b === 'boolean') return (a !== false) !== b;
     if (typeof b === 'number') return Number(a) !== b || a === null || a === undefined;

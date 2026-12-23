@@ -190,7 +190,7 @@ async function load() {
 
   D = { ym, bills: bills || [], arr: arr || [], pays: pays || [], hos, cash, tres };
   render();
-  loadClose(ym);
+  D.closeP = loadClose(ym).catch(e => console.error(e));
 }
 // ตาราง: mi = คอลัมน์เงิน, ni = คอลัมน์ตัวเลข (ชิดขวา)
 function tbl(head, rows, mi = [], ni = [], foot = null) {
@@ -304,7 +304,11 @@ function needXLSX() {
 
 $('#btnXls').onclick = async () => {
   if (!D || !D.X) return;
-  try { await needXLSX(); } catch (e) { return toast(e.message, false); }  const X = D.X, wb = XLSX.utils.book_new(), title = [[ST.village_name || ''], ['รายงานค่าน้ำประปา ประจำเดือน ' + thMonth(D.ym + '-01')], []];
+  const d = D;
+  try { await needXLSX(); } catch (e) { return toast(e.message, false); }
+  await d.closeP;
+  if (d !== D) return toast('เปลี่ยนเดือนระหว่างเตรียมไฟล์ กรุณากดดาวน์โหลดอีกครั้ง', false);
+  const X = D.X, wb = XLSX.utils.book_new(), title = [[ST.village_name || ''], ['รายงานค่าน้ำประปา ประจำเดือน ' + thMonth(D.ym + '-01')], []];
   const F0 = '#,##0', F2 = '#,##0.00';
   const add = (name, head, rows, foot, widths, fmt) => {
     const all = [...rows, ...(foot ? [foot] : [])];
@@ -324,8 +328,8 @@ $('#btnXls').onclick = async () => {
   add('เงินรับเข้า', X.incHead, X.inc, X.incFoot, [20, 16, 26, 18, 9, 20, 13, 30], { 6: F2 });
   add('เงินสดของงวด', X.cashHead, X.cash, X.cash.length ? X.cashFoot : null, [26, 24, 14, 14], { 2: F0, 3: F2 });
   add('การส่งมอบ', X.hoHead, X.ho, null, [20, 24, 13, 13, 18, 20, 20, 30], { 2: F0, 3: F2 });
-  add('ปิดยอดนำฝาก', ['รายการ', 'จำนวนเงิน (บาท)'], D.C.sum, null, [40, 18], { 1: F2 });
-  add('รายจ่าย', D.C.exHead, D.C.ex, D.C.ex.length ? D.C.exFoot : null, [14, 16, 40, 20, 12, 14], { 5: F2 });
+  if (D.C) add('ปิดยอดนำฝาก', ['รายการ', 'จำนวนเงิน (บาท)'], D.C.sum, null, [40, 18], { 1: F2 });
+  if (D.C) add('รายจ่าย', D.C.exHead, D.C.ex, D.C.ex.length ? D.C.exFoot : null, [14, 16, 40, 20, 12, 14], { 5: F2 });
   XLSX.writeFile(wb, `รายงานค่าน้ำ_${D.ym}.xlsx`);
 };
 </script>
