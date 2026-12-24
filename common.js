@@ -146,3 +146,42 @@ function qrWithAmount(s, amount) {
 }
 const qrName = s => ((parseTLV(s) || []).find(x => x[0] === '59') || [])[1] || '';
 const thDate = t => new Date(t).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
+
+// ===== แจ้งเมื่อมีเวอร์ชันใหม่ (ตอนสลับกลับมาที่แอป) =====
+(() => {
+  if (window.__updChk) return; window.__updChk = true;
+  const files = [location.pathname, new URL('common.js', location.href).pathname];
+  const sig = async () => {
+    try {
+      const rs = await Promise.all(files.map(p => fetch(p, { method: 'HEAD', cache: 'no-store' })));
+      if (rs.some(r => !r.ok)) return null;
+      return rs.map(r => r.headers.get('etag') || r.headers.get('last-modified') || '').join('|');
+    } catch (e) { return null; }
+  };
+  let base = null, hiddenAt = 0, shown = false;
+  sig().then(s => { base = s; });
+  const check = async () => {
+    if (shown) return;
+    const s = await sig();
+    if (!s) return;
+    if (!base) { base = s; return; }
+    if (s !== base) show();
+  };
+  function show() {
+    shown = true;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'no-print';
+    b.textContent = '🔄 มีเวอร์ชันใหม่ แตะเพื่อโหลด';
+    b.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;'
+      + 'padding:12px 22px;border:none;border-radius:999px;font:inherit;font-size:16px;font-weight:700;'
+      + 'background:var(--pri,#1e88e5);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer';
+    b.onclick = () => location.reload();
+    document.body.appendChild(b);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (Date.now() - hiddenAt > 30000) check();
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) check(); });
+})();
