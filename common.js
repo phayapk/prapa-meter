@@ -184,4 +184,4 @@ const thDate = t => new Date(t).toLocaleDateString('th-TH', { day: 'numeric', mo
     else if (Date.now() - hiddenAt > 30000) check();
   });
   window.addEventListener('pageshow', e => { if (e.persisted) check(); });
-})();
+})(); // test update 1
