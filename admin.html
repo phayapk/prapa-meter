@@ -19,7 +19,6 @@
   th{font-size:.75rem;color:#6b7280;text-align:left;padding:.75rem;background:#f9fafb;white-space:nowrap}
   td{padding:.6rem .75rem;border-top:1px solid #f1f5f9;font-size:.875rem;vertical-align:top}
     @media (min-width:768px){#dashGrid{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
-  #dashGrid #anomalyList{max-height:34rem}
   @media print{.no-print{display:none!important} body{background:#fff}}
 </style>
 <script src="theme.js"></script>
@@ -148,10 +147,6 @@ td .btn{min-width:84px;min-height:36px;font-size:14px!important;margin:2px}
         <div class="card">
           <h3 class="font-bold mb-2">⏳ บ้านที่ยังไม่จด (<span id="pendingCount">0</span>)</h3>
           <div id="pendingList" class="max-h-96 overflow-auto text-sm divide-y"></div>
-        </div>
-        <div class="card">
-          <h3 class="font-bold mb-2">⚠️ รายการผิดปกติ (<span id="anomalyCount">0</span>)</h3>
-          <div id="anomalyList" class="max-h-96 overflow-auto text-sm divide-y"></div>
         </div>
       </div>
     </section>
@@ -495,7 +490,6 @@ async function reloadAll() {
       fetchAll('readings'),
       sb.from('settings').select('*').eq('id', 1).maybeSingle(),
       sb.from('staff').select('*').order('created_at', { ascending: true }),
-      loadReviews()
     ]);
     if (settings.error) throw settings.error;
     if (staff.error) throw staff.error;
@@ -590,126 +584,6 @@ function renderDash() {
   const act = S.rows.filter(r => r.h.active !== false);
   const done = act.filter(r => r.cur);
   const pending = act.filter(r => !r.cur).sort((a, b) => sortByHouse(a.h, b.h));
-  const anomalies = findAnomalies(act);
-  const todo = anomalies.filter(a => !a.review);
-  S.anomalies = anomalies;
-  const units = done.reduce((s, r) => s + (r.units > 0 ? r.units : 0), 0);
-  const money = done.reduce((s, r) => s + (r.amount || 0), 0);
-  const pct = act.length ? Math.round(done.length * 100 / act.length) : 0;
-
-  const k = (label, val, color = '') =>
-    `<div class="card"><p class="text-xs text-gray-500">${label}</p><p class="text-2xl font-bold ${color}">${val}</p></div>`;
-  $('kpis').innerHTML =
-    k('บ้านที่ใช้งาน', fmt(act.length)) +
-    k('จดแล้ว', `${fmt(done.length)} <span class="text-sm text-gray-400">(${pct}%)</span>`, 'text-green-600') +
-    k('ยังไม่จด', fmt(pending.length), 'text-orange-500') +
-    k('หน่วยรวม', fmt(units), 'text-blue-600') +
-    k('ค่าน้ำรวม (บาท)', fmt(money, 2), 'text-green-700') +
-    k('ผิดปกติ ยังไม่ตรวจ', fmt(todo.length), todo.length ? 'text-red-600' : 'text-green-600');
-
-  $('pendingCount').textContent = pending.length;
-  $('pendingList').innerHTML = pending.map(r => `
-    <div class="py-1.5 flex justify-between gap-2">
-      <span>${houseNoHtml(r.h)} · ${esc(r.h.owner_name)}</span>
-      <span class="text-gray-400">${S.meterNoCol ? esc(r.h[S.meterNoCol] ?? '') : ''}</span>
-    </div>`).join('') || '<p class="text-green-600 py-2">🎉 จดครบทุกบ้านแล้ว</p>';
-
-  $('anomalyCount').textContent = !anomalies.length ? '0'
-    : todo.length ? `ยังไม่ได้ตรวจ ${todo.length} จาก ${anomalies.length} รายการ`
-    : `ตรวจครบแล้ว ${anomalies.length} รายการ`;
-
-  anomalies.sort((a, b) => (Number(!!a.review) - Number(!!b.review)) || sortByHouse(a.h, b.h));
-  $('anomalyList').innerHTML = !anomalies.length
-    ? '<p class="text-gray-400 py-2">ไม่มีรายการผิดปกติ</p>'
-    : `<table class="w-full text-sm">
-        <thead><tr class="text-xs text-gray-500">
-          <th class="text-left py-1" style="min-width:11rem">บ้าน / เหตุผล</th><th class="text-right">เดือนก่อน</th>
-          <th class="text-right">เดือนนี้</th><th class="text-right">เปลี่ยน</th><th></th></tr></thead>
-        <tbody>${anomalies.map(anomalyRow).join('')}</tbody></table>`;
-}
-
-function prevYm(m) {
-  const [y, mo] = m.split('-').map(Number);
-  const d = new Date(y, mo - 2, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function findAnomalies(rows) {
-  const s = S.settings || {};
-  const hiR = Number(s.anomaly_high_ratio ?? 2), hiAdd = Number(s.anomaly_high_min_add ?? 10);
-  const loR = Number(s.anomaly_low_ratio ?? 0.5), loMin = Number(s.anomaly_low_min_prev ?? 10);
-  const zero = s.anomaly_flag_zero !== false;
-  const prevMap = new Map(computeMonth(prevYm($('month').value)).map(p => [String(p.h.id), p.units]));
-  const rev = new Map((S.reviews || []).map(v => [String(v.reading_id), v]));
-  const out = [];
-  for (const r of rows) {
-    if (!r.cur) continue;
-    const u = r.units, key = String(r.h.id);
-    const pu = prevMap.has(key) ? prevMap.get(key) : null;
-    const why = [];
-    if (r.flag && r.flag !== 'มิเตอร์วนรอบ') why.push(r.flag);
-    if (u != null && u >= 0) {
-      if (pu != null && pu >= 0 && u >= pu * hiR && u - pu >= hiAdd) why.push('ใช้มากกว่าเดือนก่อน');
-      if (pu != null && pu >= loMin && u < pu * loR) why.push('ใช้น้อยกว่าเดือนก่อน');
-      if (zero && u === 0) why.push('ใช้ 0 หน่วย');
-    }
-    if (!why.length) continue;
-    const v = rev.get(String(r.cur.id));
-    const ok = !!v && Number(v.units) === Number(u);
-    out.push({ ...r, why, pu, review: ok ? v : null, stale: !!v && !ok });
-  }
-  return out;
-}
-
-function anomalyRow(a) {
-  const id = esc(String(a.cur.id));
-  let pc = '-';
-  if (a.pu != null && a.units != null) {
-    if (a.pu === 0) pc = a.units > 0 ? 'ใหม่' : '0%';
-    else { const p = Math.round((a.units - a.pu) * 100 / a.pu); pc = (p > 0 ? '+' : '') + p + '%'; }
-  }
-  const when = t => t ? new Date(t).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-';
-  const photo = S.rc.photo && a.cur[S.rc.photo];
-  return `<tr class="border-t ${a.review ? 'opacity-60' : ''}">
-    <td class="py-2 pr-2">${houseNoHtml(a.h)} · ${esc(a.h.owner_name)}
-      <div class="text-xs ${a.review ? 'text-green-600' : 'text-red-600'}">${a.why.map(esc).join(' · ')}</div>
-      <div class="text-xs text-gray-500">เลข ${mfmt(a.prev)} → ${mfmt(rVal(a.cur))}</div>
-      ${a.review ? `<div class="text-xs text-green-600">✓ ตรวจแล้วโดย ${esc(a.review.reviewed_name || '-')} · ${when(a.review.reviewed_at)}</div>` : ''}
-      ${a.stale ? '<div class="text-xs text-orange-500">เลขถูกแก้หลังตรวจ ต้องตรวจใหม่</div>' : ''}</td>
-    <td class="text-right">${a.pu == null ? '-' : fmt(a.pu)}</td>
-    <td class="text-right font-bold">${fmt(a.units)}</td>
-    <td class="text-right">${pc}</td>
-    <td class="text-right whitespace-nowrap pl-2">
-      ${photo ? `<button onclick="viewPhoto('${id}')" title="ดูรูปมิเตอร์" class="px-1 text-lg">📷</button>` : '<span class="text-xs text-gray-400 px-1">ไม่มีรูป</span>'}
-      <button onclick="openReading('${id}')" class="text-blue-600 text-xs hover:underline px-1">แก้เลข</button>
-      ${a.review
-        ? `<button onclick="markReviewed('${id}', false)" class="text-gray-500 text-xs hover:underline px-1">ยกเลิกผลตรวจ</button>`
-        : `<button onclick="markReviewed('${id}', true)" class="text-green-700 text-xs font-bold border border-green-600 rounded px-2 py-1">✓ ตรวจแล้ว ถูกต้อง</button>`}
-    </td></tr>`;
-}
-
-async function loadReviews() {
-  const { data, error } = await sb.from('reading_reviews').select('*')
-    .order('reviewed_at', { ascending: false }).limit(1000);
-  if (error) { toast('โหลดผลตรวจไม่สำเร็จ: ' + error.message, false); S.reviews = []; return; }
-  S.reviews = data || [];
-}
-
-async function markReviewed(id, ok) {
-  const a = (S.anomalies || []).find(x => String(x.cur.id) === String(id));
-  if (!a) return;
-  const who = `${a.h.house_no || 'บ้านยังไม่ระบุ'} · ${a.h.owner_name || ''}`;
-  const msg = ok
-    ? `ยืนยันว่าตรวจแล้ว เลขถูกต้อง?\n\n${who}\nเดือนก่อน ${a.pu == null ? '-' : fmt(a.pu)} หน่วย → เดือนนี้ ${fmt(a.units)} หน่วย\n${a.why.join(' · ')}\n\nระบบจะบันทึกชื่อผู้ตรวจไว้`
-    : `ยกเลิกผลตรวจของ\n${who}\n\nรายการนี้จะกลับไปเป็น "ยังไม่ได้ตรวจ"`;
-  if (!await bigAsk(msg)) return;
-  const { error } = await sb.rpc('review_reading', {
-    p_reading_id: String(id), p_period: $('month').value, p_units: a.units, p_ok: ok
-  });
-  if (error) return bigTell('บันทึกไม่สำเร็จ\n' + error.message);
-  toast(ok ? 'บันทึกผลตรวจแล้ว' : 'ยกเลิกผลตรวจแล้ว');
-  await loadReviews();
-  renderDash();
 }
 
 function renderHouses() {
