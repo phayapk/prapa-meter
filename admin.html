@@ -1195,17 +1195,33 @@ init();
     });
   }
 
-  // ดึงทุกแถว ทีละ 1,000 แถว (ตารางที่ไม่มีคอลัมน์ id ก็ดึงได้)
+  // ตั้งเวลารอทุกคำขอ: ถ้าไม่ตอบใน 20 วินาที ให้ยกเลิกแล้วลองใหม่ (สูงสุด 3 ครั้ง)
+  function withTimeout(p, ms, ac) {
+    var tm;
+    return Promise.race([p, new Promise(function (_, bad) {
+      tm = setTimeout(function () { ac.abort(); bad(new Error('TIMEOUT')); }, ms);
+    })]).finally(function () { clearTimeout(tm); });
+  }
+
+    // ดึงทุกแถว ทีละ 1,000 แถว (ตารางที่ไม่มีคอลัมน์ id ก็ดึงได้)
   async function getAll(table) {
-    var size = 1000, from = 0, all = [], ordered = true;
+    var size = 1000, from = 0, all = [], ordered = true, tries = 0;
     while (true) {
+      var ac = new AbortController();
       var q = sb.from(table).select('*');
       if (ordered) q = q.order('id', { ascending: true });
-      var res = await q.range(from, from + size - 1);
+      var res;
+      try { res = await withTimeout(q.range(from, from + size - 1).abortSignal(ac.signal), 20000, ac); }
+      catch (e) { res = { error: e, timeout: e && e.message === 'TIMEOUT' }; }
       if (res.error) {
+        if (res.timeout || ac.signal.aborted) {
+          if (++tries < 3) continue;
+          throw new Error('เซิร์ฟเวอร์ไม่ตอบ (ลอง 3 ครั้งแล้ว) กรุณาโหลดหน้าใหม่แล้วสำรองอีกครั้ง');
+        }
         if (ordered && from === 0) { ordered = false; continue; }
         throw res.error;
       }
+      tries = 0;
       all = all.concat(res.data);
       if (res.data.length < size) break;
       from += size;
